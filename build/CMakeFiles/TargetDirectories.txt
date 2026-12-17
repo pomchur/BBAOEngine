@@ -1,3 +1,0 @@
-/home/buford_bb/Projects/GameEngine/build/CMakeFiles/BBAOGameEngine.dir
-/home/buford_bb/Projects/GameEngine/build/CMakeFiles/edit_cache.dir
-/home/buford_bb/Projects/GameEngine/build/CMakeFiles/rebuild_cache.dir
