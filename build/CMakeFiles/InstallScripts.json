@@ -1,0 +1,7 @@
+{
+	"InstallScripts" : 
+	[
+		"/home/buford_bb/Projects/GameEngine/build/cmake_install.cmake"
+	],
+	"Parallel" : false
+}
