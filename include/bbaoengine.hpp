@@ -330,12 +330,10 @@ namespace entities {
         glm::vec2 entityScale;
         glm::vec2 entityPos;
         float entityAngle;
-        std::string entityShapeType;
-        std::string entityType;
         float entityBounce;
-        b2BodyId entityId;
+        b2BodyId entityId = b2_nullBodyId;
 
-        Entity(float health, float speed, std::string name, std::string tag, glm::vec2 scale, glm::vec2 pos, float angle, std::string shapeType, std::string type, float bounce = 1.0f) {
+        Entity(float health, float speed, std::string name, std::string tag, glm::vec2 scale, glm::vec2 pos, float angle, float bounce = 1.0f) {
             entityHealth = health;
             entitySpeed = speed;
             entityName = name;
@@ -343,20 +341,7 @@ namespace entities {
             entityScale = scale;
             entityPos = pos;
             entityAngle = angle;
-            entityShapeType = shapeType;
-            entityType = type;
             entityBounce = bounce;
-
-            if ((entityShapeType == "box" || entityShapeType == "square") && entityType == "static") {
-                b2BodyId id = physics::createStaticBox(entityPos, glm::vec2(entityScale.x / 2, entityScale.y / 2), entityAngle);
-                entityId = id;
-            } else if ((entityShapeType == "box" || entityShapeType == "square") && entityType == "dynamic") {
-                b2BodyId id = physics::createDynamicBox(entityPos, glm::vec2(entityScale.x / 2, entityScale.y / 2), entityAngle);
-                entityId = id;
-            } else if ((entityShapeType == "circle" || entityShapeType == "ball") && entityType == "dynamic") {
-                b2BodyId id = physics::createDynamicCircle(entityPos, entityScale.x, entityBounce);
-                entityId = id;
-            }
         }
     };
 
@@ -368,11 +353,24 @@ namespace entities {
         return isTag;
     }
 
+    inline void initEntity(Entity& entity, std::string shapeType, std::string type) {
+        if ((shapeType == "box" || shapeType == "square") && type == "static") {
+                b2BodyId id = physics::createStaticBox(entity.entityPos, glm::vec2(entity.entityScale.x / 2, entity.entityScale.y / 2), entity.entityAngle);
+                entity.entityId = id;
+            } else if ((shapeType == "box" || shapeType == "square") && type == "dynamic") {
+                b2BodyId id = physics::createDynamicBox(entity.entityPos, glm::vec2(entity.entityScale.x / 2, entity.entityScale.y / 2), entity.entityAngle);
+                entity.entityId = id;
+            } else if ((shapeType == "circle" || shapeType == "ball") && type == "dynamic") {
+                b2BodyId id = physics::createDynamicCircle(entity.entityPos, entity.entityScale.x / 2, entity.entityBounce);
+                entity.entityId = id;
+            }
+    }
+
     inline bool checkHealth(Entity entity) {
-        bool isDead = false;
+        bool isZero = false;
         if (entity.entityHealth <= 0.0f) {
-            isDead = true;
+            isZero = true;
         }
-        return isDead;
+        return isZero;
     }
 }
