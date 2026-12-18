@@ -18,7 +18,7 @@
 #include "imgui_impl_opengl3.h"
 #include <box2d/box2d.h>
 
-namespace graphics {
+namespace console {
     inline void print(auto output, bool endline = true) {
         if (endline) {
             std::cout << output << std::endl;
@@ -26,7 +26,9 @@ namespace graphics {
             std::cout << output;
         }
     }
+}
 
+namespace physics {
     inline glm::vec2 gravity = glm::vec2(0.0f, -25.0f);
 
     inline b2WorldId createWorldId(glm::vec2 gravity) {
@@ -39,13 +41,13 @@ namespace graphics {
 
     inline b2WorldId worldId = createWorldId(gravity);
 
-    inline b2BodyId createStaticBox(glm::vec2 pos, glm::vec2 scale, float angle) {
+    inline b2BodyId createStaticBox(glm::vec2 pos, glm::vec2 halfScale, float angle) {
         b2BodyDef body = b2DefaultBodyDef();
         body.position = {pos.x, pos.y};
         body.rotation = b2MakeRot(glm::radians(angle));
         b2BodyId bodyId = b2CreateBody(worldId, &body);
 
-        b2Polygon bodyBox = b2MakeBox(scale.x, scale.y);
+        b2Polygon bodyBox = b2MakeBox(halfScale.x, halfScale.y);
         b2ShapeDef bodyShape = b2DefaultShapeDef();
         b2CreatePolygonShape(bodyId, &bodyShape, &bodyBox);
 
@@ -102,8 +104,8 @@ namespace graphics {
     inline bool detectCollision(b2BodyId collided, b2BodyId collider, glm::vec2 fullColliderSize) {
         bool hasCollided = false;
 
-        glm::vec2 collidedPos = glm::vec2(graphics::getPosAndAngle(collided).x, graphics::getPosAndAngle(collided).y);
-        glm::vec2 colliderPos = glm::vec2(graphics::getPosAndAngle(collider).x, graphics::getPosAndAngle(collider).y);
+        glm::vec2 collidedPos = glm::vec2(physics::getPosAndAngle(collided).x, physics::getPosAndAngle(collided).y);
+        glm::vec2 colliderPos = glm::vec2(physics::getPosAndAngle(collider).x, physics::getPosAndAngle(collider).y);
 
         if (collidedPos.x <= colliderPos.x + fullColliderSize.x && 
             collidedPos.x >= colliderPos.x - fullColliderSize.x &&
@@ -115,203 +117,262 @@ namespace graphics {
         }
         return hasCollided;
     }
+}
 
-    struct Window {
-        GLFWwindow* window = nullptr;
-        GLuint VAO, VBO, EBO, shaderProgram;
-        int bufferWidth, bufferHeight;
+struct Window {
+    GLFWwindow* window = nullptr;
+    GLuint VAO, VBO, EBO, shaderProgram;
+    int bufferWidth, bufferHeight;
 
-        glm::mat4 model, projection;
-        GLuint modelLoc, projectionLoc;
+    glm::mat4 model, projection;
+    GLuint modelLoc, projectionLoc;
 
-        void getInput(b2BodyId bodyId, float speed, glm::bvec4 allowedMovements) {
-            b2Vec2 velocity = b2Body_GetLinearVelocity(bodyId);
-            if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS && allowedMovements.x) {
-                velocity.y = speed;
-            } else if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS && allowedMovements.y) {
-                velocity.x = -speed;
-            } else if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS && allowedMovements.z) {
-                velocity.y = -speed;
-            } else if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS && allowedMovements.w) {
-                velocity.x = speed;
-            }
-            b2Body_SetLinearVelocity(bodyId, velocity);
+    void getInput(b2BodyId bodyId, float speed, glm::bvec4 allowedMovements) {
+        b2Vec2 velocity = b2Body_GetLinearVelocity(bodyId);
+        if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS && allowedMovements.x) {
+            velocity.y = speed;
+        } else if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS && allowedMovements.y) {
+            velocity.x = -speed;
+        } else if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS && allowedMovements.z) {
+            velocity.y = -speed;
+        } else if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS && allowedMovements.w) {
+            velocity.x = speed;
+        }
+        b2Body_SetLinearVelocity(bodyId, velocity);
+    }
+
+    void getStaticInput(b2BodyId bodyId, glm::vec2 halfSize, float speed, glm::bvec4 allowedMovements) {
+        glm::vec3 staticPA = physics::getPosAndAngle(bodyId);
+        glm::vec2 pos = glm::vec2(staticPA.x, staticPA.y);
+        if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS && allowedMovements.x) {
+            pos.y += speed;
+        } else if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS && allowedMovements.y) {
+            pos.x -= speed;
+        } else if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS && allowedMovements.z) {
+            pos.y -= speed;
+        } else if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS && allowedMovements.w) {
+            pos.x += speed;
         }
 
-        void getStaticInput(b2BodyId bodyId, glm::vec2 halfSize, float speed, glm::bvec4 allowedMovements) {
-            glm::vec3 staticPA = graphics::getPosAndAngle(bodyId);
-            glm::vec2 pos = glm::vec2(staticPA.x, staticPA.y);
-            if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS && allowedMovements.x) {
-                pos.y += speed;
-            } else if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS && allowedMovements.y) {
-                pos.x -= speed;
-            } else if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS && allowedMovements.z) {
-                pos.y -= speed;
-            } else if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS && allowedMovements.w) {
-                pos.x += speed;
-            }
-
-            if (pos.y >= 50.0f - halfSize.y) {
-                pos.y = 50.0f - halfSize.y;
-            } else if (pos.y <= -50.0f + halfSize.y) {
-                pos.y = -50.0f + halfSize.y;
-            } 
-            
-            if (pos.x <= -50.0f + halfSize.x) {
-                pos.x = -50.0f + halfSize.x;
-            } else if (pos.x >= 50.0f - halfSize.x) {
-                pos.x = 50.0f - halfSize.x;
-            }
-
-            b2Body_SetTransform(bodyId, {pos.x, pos.y}, b2Body_GetRotation(bodyId));
+        if (pos.y >= 50.0f - halfSize.y) {
+            pos.y = 50.0f - halfSize.y;
+        } else if (pos.y <= -50.0f + halfSize.y) {
+            pos.y = -50.0f + halfSize.y;
+        } 
+        
+        if (pos.x <= -50.0f + halfSize.x) {
+            pos.x = -50.0f + halfSize.x;
+        } else if (pos.x >= 50.0f - halfSize.x) {
+            pos.x = 50.0f - halfSize.x;
         }
 
-        void setObjectBorders(b2BodyId bodyId, glm::vec2 halfSize, glm::vec2 threshold) {
-            glm::vec2 pos = glm::vec2(graphics::getPosAndAngle(bodyId).x, graphics::getPosAndAngle(bodyId).y);
+        b2Body_SetTransform(bodyId, {pos.x, pos.y}, b2Body_GetRotation(bodyId));
+    }
 
-            if (pos.y >= threshold.y - halfSize.y) {
-            pos.y = threshold.y - halfSize.y;
-            } else if (pos.y <= -threshold.y + halfSize.y) {
-            pos.y = -threshold.y + halfSize.y;
-            }
-            
-            if (pos.x <= -threshold.x + halfSize.x) {
-            pos.x = -threshold.x + halfSize.x;
-            } else if (pos.x >= threshold.x - halfSize.x) {
-            pos.x = threshold.x - halfSize.x;
-            }
-            b2Body_SetTransform(bodyId, {pos.x, pos.y}, b2Body_GetRotation(bodyId));
+    void setObjectBorders(b2BodyId bodyId, glm::vec2 halfSize, glm::vec2 threshold) {
+        glm::vec2 pos = glm::vec2(physics::getPosAndAngle(bodyId).x, physics::getPosAndAngle(bodyId).y);
+
+        if (pos.y >= threshold.y - halfSize.y) {
+        pos.y = threshold.y - halfSize.y;
+        } else if (pos.y <= -threshold.y + halfSize.y) {
+        pos.y = -threshold.y + halfSize.y;
         }
-
-        void setupShaders(const char* vSource, const char* fSource, const std::vector<GLfloat>& vertices, const std::vector<GLuint>& indices) {
-            GLuint vShader = glCreateShader(GL_VERTEX_SHADER);
-            glShaderSource(vShader, 1, &vSource, 0);
-            glCompileShader(vShader);
-
-            GLuint fShader = glCreateShader(GL_FRAGMENT_SHADER);
-            glShaderSource(fShader, 1, &fSource, 0);
-            glCompileShader(fShader);
-
-            shaderProgram = glCreateProgram();
-            glAttachShader(shaderProgram, vShader);
-            glAttachShader(shaderProgram, fShader);
-            glLinkProgram(shaderProgram);
-
-            modelLoc = glGetUniformLocation(shaderProgram, "model");
-            projectionLoc = glGetUniformLocation(shaderProgram, "projection");
-
-            glDeleteShader(vShader);
-            glDeleteShader(fShader);
-
-            glGenVertexArrays(1, &VAO);
-            glGenBuffers(1, &VBO);
-            glGenBuffers(1, &EBO);
-
-            glBindVertexArray(VAO);
-            glBindBuffer(GL_ARRAY_BUFFER, VBO);
-            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);
-
-            glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(GLuint), indices.data(), GL_STATIC_DRAW);
-
-            glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(GLfloat), vertices.data(), GL_STATIC_DRAW);
-            glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 0, 0);
-            glEnableVertexAttribArray(0);
-
-            glBindVertexArray(0);
-            glBindBuffer(GL_ARRAY_BUFFER, 0);
-            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+        
+        if (pos.x <= -threshold.x + halfSize.x) {
+        pos.x = -threshold.x + halfSize.x;
+        } else if (pos.x >= threshold.x - halfSize.x) {
+        pos.x = threshold.x - halfSize.x;
         }
+        b2Body_SetTransform(bodyId, {pos.x, pos.y}, b2Body_GetRotation(bodyId));
+    }
 
-        void setupMatrices(glm::vec2 pos, glm::vec2 scale, float angle) {
-            float aspectRatio = (float)bufferWidth / (float)bufferHeight;
-            float viewHeight = 50.0f;
-            float viewWidth = viewHeight * aspectRatio;
+    void setupShaders(const char* vSource, const char* fSource, const std::vector<GLfloat>& vertices, const std::vector<GLuint>& indices) {
+        GLuint vShader = glCreateShader(GL_VERTEX_SHADER);
+        glShaderSource(vShader, 1, &vSource, 0);
+        glCompileShader(vShader);
 
-            model = glm::mat4(1.0f);
-            projection = glm::ortho(-viewWidth, viewWidth, -viewHeight, viewHeight, -1.0f, 1.0f);
+        GLuint fShader = glCreateShader(GL_FRAGMENT_SHADER);
+        glShaderSource(fShader, 1, &fSource, 0);
+        glCompileShader(fShader);
 
-            model = glm::translate(model, glm::vec3(pos.x, pos.y, 0.0f));
-            model = glm::rotate(model, angle, glm::vec3(0.0f, 0.0f, 1.0f));
-            model = glm::scale(model, glm::vec3(scale.x, scale.y, 1.0f));
-        }
+        shaderProgram = glCreateProgram();
+        glAttachShader(shaderProgram, vShader);
+        glAttachShader(shaderProgram, fShader);
+        glLinkProgram(shaderProgram);
 
-        void Draw(const std::vector<GLuint>& indices) {
-            glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
-            glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
-            glBindVertexArray(VAO);
-            glDrawElements(GL_TRIANGLES, indices.size(), GL_UNSIGNED_INT, 0);
-        }
+        modelLoc = glGetUniformLocation(shaderProgram, "model");
+        projectionLoc = glGetUniformLocation(shaderProgram, "projection");
 
-        void setupBox2D(b2BodyId bodyId, glm::vec2 fullScale, const std::vector<GLuint>& indices) {
-            glm::vec3 bodyPA = getPosAndAngle(bodyId);
-            setupMatrices(glm::vec2(bodyPA.x, bodyPA.y), fullScale, bodyPA.z);
-            Draw(indices);
-        }
+        glDeleteShader(vShader);
+        glDeleteShader(fShader);
 
-        Window(int width, int height, const std::string& name) {
-            #ifdef _WIN32
-                if (!glfwInit()) {
-                    std::cout << "Failed To Start GLFW" << std::endl;
-                    return;
-                }
-            #elif defined(__linux__)
-                glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_X11);
-                if (!glfwInit()) {
-                    std::cout << "Failed To Start GLFW" << std::endl;
-                    return;
-                }
-            #elif defined(__APPLE__) 
-                if (!glfwInit()) {
-                    std::cout << "Failed To Start GLFW" << std::endl;
-                    return;
-                }
-            #endif
+        glGenVertexArrays(1, &VAO);
+        glGenBuffers(1, &VBO);
+        glGenBuffers(1, &EBO);
 
-            glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-            glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
-            glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-            glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
+        glBindVertexArray(VAO);
+        glBindBuffer(GL_ARRAY_BUFFER, VBO);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);
 
-            window = glfwCreateWindow(width, height, name.c_str(), NULL, NULL);
-            if (!window) {
-                glfwTerminate();
-                std::cout << "Failed To Create Window" << std::endl;
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(GLuint), indices.data(), GL_STATIC_DRAW);
+
+        glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(GLfloat), vertices.data(), GL_STATIC_DRAW);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 0, 0);
+        glEnableVertexAttribArray(0);
+
+        glBindVertexArray(0);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+    }
+
+    void setupMatrices(glm::vec2 pos, glm::vec2 scale, float angle) {
+        float aspectRatio = (float)bufferWidth / (float)bufferHeight;
+        float viewHeight = 50.0f;
+        float viewWidth = viewHeight * aspectRatio;
+
+        model = glm::mat4(1.0f);
+        projection = glm::ortho(-viewWidth, viewWidth, -viewHeight, viewHeight, -1.0f, 1.0f);
+
+        model = glm::translate(model, glm::vec3(pos.x, pos.y, 0.0f));
+        model = glm::rotate(model, angle, glm::vec3(0.0f, 0.0f, 1.0f));
+        model = glm::scale(model, glm::vec3(scale.x, scale.y, 1.0f));
+    }
+
+    void Draw(const std::vector<GLuint>& indices) {
+        glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
+        glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
+        glBindVertexArray(VAO);
+        glDrawElements(GL_TRIANGLES, indices.size(), GL_UNSIGNED_INT, 0);
+    }
+
+    void setupBox2D(b2BodyId bodyId, glm::vec2 fullScale, const std::vector<GLuint>& indices) {
+        glm::vec3 bodyPA = physics::getPosAndAngle(bodyId);
+        setupMatrices(glm::vec2(bodyPA.x, bodyPA.y), fullScale, bodyPA.z);
+        Draw(indices);
+    }
+
+    Window(int width, int height, const std::string& name) {
+        #ifdef _WIN32
+            if (!glfwInit()) {
+                std::cout << "Failed To Start GLFW" << std::endl;
                 return;
             }
-            glfwMakeContextCurrent(window);
-
-            glewExperimental = GL_TRUE;
-            if (glewInit() != GLEW_OK) {
-                glfwDestroyWindow(window);
-                glfwTerminate();
-                std::cout << "Failed To Start GLEW" << std::endl;
+        #elif defined(__linux__)
+            glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_X11);
+            if (!glfwInit()) {
+                std::cout << "Failed To Start GLFW" << std::endl;
                 return;
             }
+        #elif defined(__APPLE__) 
+            if (!glfwInit()) {
+                std::cout << "Failed To Start GLFW" << std::endl;
+                return;
+            }
+        #endif
 
-                IMGUI_CHECKVERSION();
-                ImGui::CreateContext();
-                ImGui_ImplGlfw_InitForOpenGL(window, true);
-                ImGui_ImplOpenGL3_Init("#version 330");
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+        glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+        glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
 
-                double uiScale = 2.0;
-                ImGuiStyle& style = ImGui::GetStyle();
-                ImGuiIO& io = ImGui::GetIO();
-                style.ScaleAllSizes(uiScale);
-                style.FontScaleMain = uiScale;
-
-                io.Fonts->AddFontFromFileTTF("../Fonts/Roboto-Medium.ttf", 16.0f);
+        window = glfwCreateWindow(width, height, name.c_str(), NULL, NULL);
+        if (!window) {
+            glfwTerminate();
+            std::cout << "Failed To Create Window" << std::endl;
+            return;
         }
+        glfwGetFramebufferSize(window, &bufferWidth, &bufferHeight);
+        glfwMakeContextCurrent(window);
 
-        void cleanUp() {
-            ImGui_ImplOpenGL3_Shutdown();
-            ImGui_ImplGlfw_Shutdown();
-            ImGui::DestroyContext();
-            b2DestroyWorld(worldId);
-            glDeleteVertexArrays(1, &VAO);
-            glDeleteBuffers(1, &VBO);
-            glDeleteProgram(shaderProgram);
+        glewExperimental = GL_TRUE;
+        if (glewInit() != GLEW_OK) {
             glfwDestroyWindow(window);
-            glfwTerminate(); 
+            glfwTerminate();
+            std::cout << "Failed To Start GLEW" << std::endl;
+            return;
+        }
+        glViewport(0, 0, bufferWidth, bufferHeight);
+
+            IMGUI_CHECKVERSION();
+            ImGui::CreateContext();
+            ImGui_ImplGlfw_InitForOpenGL(window, true);
+            ImGui_ImplOpenGL3_Init("#version 330");
+
+            double uiScale = 2.0;
+            ImGuiStyle& style = ImGui::GetStyle();
+            ImGuiIO& io = ImGui::GetIO();
+            style.ScaleAllSizes(uiScale);
+            style.FontScaleMain = uiScale;
+
+            io.Fonts->AddFontFromFileTTF("../Fonts/Roboto-Medium.ttf", 16.0f);
+    }
+
+    void cleanUp() {
+        ImGui_ImplOpenGL3_Shutdown();
+        ImGui_ImplGlfw_Shutdown();
+        ImGui::DestroyContext();
+        b2DestroyWorld(physics::worldId);
+        glDeleteVertexArrays(1, &VAO);
+        glDeleteBuffers(1, &VBO);
+        glDeleteBuffers(1, &EBO);
+        glDeleteProgram(shaderProgram);
+        glfwDestroyWindow(window);
+        glfwTerminate(); 
+    }
+};
+
+namespace entities {
+    struct Entity {
+        float entityHealth;
+        float entitySpeed;
+        std::string entityName;
+        std::string entityTag;
+        glm::vec2 entityScale;
+        glm::vec2 entityPos;
+        float entityAngle;
+        std::string entityShapeType;
+        std::string entityType;
+        float entityBounce;
+        b2BodyId entityId;
+
+        Entity(float health, float speed, std::string name, std::string tag, glm::vec2 scale, glm::vec2 pos, float angle, std::string shapeType, std::string type, float bounce = 1.0f) {
+            entityHealth = health;
+            entitySpeed = speed;
+            entityName = name;
+            entityTag = tag;
+            entityScale = scale;
+            entityPos = pos;
+            entityAngle = angle;
+            entityShapeType = shapeType;
+            entityType = type;
+            entityBounce = bounce;
+
+            if ((entityShapeType == "box" || entityShapeType == "square") && entityType == "static") {
+                b2BodyId id = physics::createStaticBox(entityPos, glm::vec2(entityScale.x / 2, entityScale.y / 2), entityAngle);
+                entityId = id;
+            } else if ((entityShapeType == "box" || entityShapeType == "square") && entityType == "dynamic") {
+                b2BodyId id = physics::createDynamicBox(entityPos, glm::vec2(entityScale.x / 2, entityScale.y / 2), entityAngle);
+                entityId = id;
+            } else if ((entityShapeType == "circle" || entityShapeType == "ball") && entityType == "dynamic") {
+                b2BodyId id = physics::createDynamicCircle(entityPos, entityScale.x, entityBounce);
+                entityId = id;
+            }
         }
     };
+
+    inline bool checkTag(std::string tag, Entity entity) {
+        bool isTag = false;
+        if (entity.entityTag == tag) {
+            isTag = true;
+        }
+        return isTag;
+    }
+
+    inline bool checkHealth(Entity entity) {
+        bool isDead = false;
+        if (entity.entityHealth <= 0.0f) {
+            isDead = true;
+        }
+        return isDead;
+    }
 }
