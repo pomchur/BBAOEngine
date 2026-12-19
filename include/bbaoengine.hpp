@@ -137,6 +137,64 @@ namespace physics {
     }
 }
 
+namespace entities {
+    inline const std::string staticBox = "staticBox";
+    inline const std::string dynamicBox = "dynamicBox";
+    inline const std::string staticCircle = "staticCircle";
+    inline const std::string dynamicCircle = "dynamicCircle";
+
+    struct Entity {
+        float entityHealth;
+        float entitySpeed;
+        std::string entityName;
+        std::string entityTag;
+        glm::vec2 entityScale;
+        glm::vec2 entityPos;
+        float entityAngle;
+        float entityBounce;
+        b2BodyId entityId = b2_nullBodyId;
+
+        Entity(float health, float speed, std::string name, std::string tag, glm::vec2 scale, glm::vec2 pos, float angle, float bounce = 1.0f) {
+            entityHealth = health;
+            entitySpeed = speed;
+            entityName = name;
+            entityTag = tag;
+            entityScale = scale;
+            entityPos = pos;
+            entityAngle = angle;
+            entityBounce = bounce;
+        }
+    };
+
+    inline bool checkTag(std::string tag, Entity entity) {
+        bool isTag = false;
+        if (entity.entityTag == tag) {
+            isTag = true;
+        }
+        return isTag;
+    }
+
+    inline void initEntity(Entity& entity, const std::string& type) {
+        if (type == staticBox) {
+            entity.entityId = physics::createStaticBox(entity.entityPos, glm::vec2(entity.entityScale.x / 2, entity.entityScale.y / 2), entity.entityAngle);
+        } else if (type == dynamicBox) {
+            entity.entityId = physics::createDynamicBox(entity.entityPos, glm::vec2(entity.entityScale.x / 2, entity.entityScale.y / 2), entity.entityAngle);
+        } else if (type == staticCircle) {
+            entity.entityId = physics::createStaticCircle(entity.entityPos, entity.entityScale.x / 2, entity.entityBounce);
+        } else if (type == dynamicCircle) {
+            entity.entityId = physics::createDynamicCircle(entity.entityPos, entity.entityScale.x / 2, entity.entityBounce);
+        }
+    }
+
+    inline bool checkHealth(Entity entity) {
+        bool isZero = false;
+        if (entity.entityHealth <= 0.0f) {
+            isZero = true;
+        }
+        return isZero;
+    }
+}
+
 struct Window {
     GLFWwindow* window = nullptr;
     GLuint VAO, VBO, EBO, shaderProgram;
@@ -173,7 +231,7 @@ struct Window {
         b2Body_SetLinearVelocity(bodyId, velocity);
     }
 
-        void getInputStyle_Brake(b2BodyId bodyId, float increment, glm::bvec4 allowedMovements) {
+    void getInputStyle_Brake(b2BodyId bodyId, float increment, glm::bvec4 allowedMovements) {
         b2Vec2 velocity = b2Body_GetLinearVelocity(bodyId);
         if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS && allowedMovements.x) {
             velocity.y += increment;
@@ -191,16 +249,28 @@ struct Window {
             velocity.x += increment;
         }
 
-        if (glfwGetKey(window, GLFW_KEY_W) != GLFW_PRESS && glfwGetKey(window, GLFW_KEY_S) != GLFW_PRESS && velocity.y < 0) {
-            velocity.y += increment;
-        } else if (glfwGetKey(window, GLFW_KEY_W) != GLFW_PRESS && glfwGetKey(window, GLFW_KEY_S) != GLFW_PRESS && velocity.y > 0) {
-            velocity.y -= increment;
+        if (glfwGetKey(window, GLFW_KEY_W) != GLFW_PRESS &&
+            glfwGetKey(window, GLFW_KEY_S) != GLFW_PRESS &&
+            (allowedMovements.x || allowedMovements.z)) {
+                if (std::abs(velocity.y) <= increment) {
+                    velocity.y = 0.0f;
+                } else if (velocity.y < 0) {
+                    velocity.y += increment;
+                } else {
+                    velocity.y -= increment;
+                }
         }
 
-        if (glfwGetKey(window, GLFW_KEY_A) != GLFW_PRESS && glfwGetKey(window, GLFW_KEY_D) != GLFW_PRESS && velocity.x < 0) {
-            velocity.x += increment;
-        } else if (glfwGetKey(window, GLFW_KEY_A) != GLFW_PRESS && glfwGetKey(window, GLFW_KEY_D) != GLFW_PRESS && velocity.x > 0) {
-            velocity.x -= increment;
+        if (glfwGetKey(window, GLFW_KEY_A) != GLFW_PRESS &&
+            glfwGetKey(window, GLFW_KEY_D) != GLFW_PRESS &&
+            (allowedMovements.y || allowedMovements.w)) {
+                if (std::abs(velocity.x) <= increment) {
+                    velocity.x = 0.0f;
+                } else if (velocity.x < 0) {
+                    velocity.x += increment;
+                } else {
+                    velocity.x -= increment;
+                }
         }
         b2Body_SetLinearVelocity(bodyId, velocity);
     }
@@ -321,6 +391,35 @@ struct Window {
         Draw(indices);
     }
 
+    void Debugger(const entities::Entity& entity) {
+        ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+
+        ImGui::Begin("Entity Stats", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize);
+        ImGui::Separator();
+        ImGui::Text("Entity Properties");
+        ImGui::Separator();
+        ImGui::Text("Health : %.1f", entity.entityHealth);
+        ImGui::Text("X Velocity : %.1f", b2Body_GetLinearVelocity(entity.entityId).x);
+        ImGui::SameLine();
+        ImGui::Text("Y Velocity : %.1f", b2Body_GetLinearVelocity(entity.entityId).y);
+        ImGui::Text("Angle : %.1f", entity.entityAngle);
+        ImGui::Text("Bounce : %.1f", entity.entityBounce);
+
+        ImGui::Separator();
+        ImGui::Text("Entity Identifiers");
+        ImGui::Separator();
+        ImGui::Text("Entity Name : %s", entity.entityName.c_str());
+        ImGui::Text("Entity Tag : %s", entity.entityTag.c_str());
+        ImGui::Text("X Scale : %.1f", entity.entityScale.x);
+        ImGui::SameLine();
+        ImGui::Text("Y Scale : %.1f", entity.entityScale.y);
+        ImGui::Separator();
+        ImGui::Text("X Position : %.1f", b2Body_GetPosition(entity.entityId).x);
+        ImGui::SameLine();
+        ImGui::Text("Y Position : %.1f", b2Body_GetPosition(entity.entityId).y);
+        ImGui::End();
+    }
+
     Window(int width, int height, const std::string& name) {
         #ifdef _WIN32
             if (!glfwInit()) {
@@ -390,61 +489,3 @@ struct Window {
         glfwTerminate(); 
     }
 };
-
-namespace entities {
-    inline const std::string staticBox = "staticBox";
-    inline const std::string dynamicBox = "dynamicBox";
-    inline const std::string staticCircle = "staticCircle";
-    inline const std::string dynamicCircle = "dynamicCircle";
-
-    struct Entity {
-        float entityHealth;
-        float entitySpeed;
-        std::string entityName;
-        std::string entityTag;
-        glm::vec2 entityScale;
-        glm::vec2 entityPos;
-        float entityAngle;
-        float entityBounce;
-        b2BodyId entityId = b2_nullBodyId;
-
-        Entity(float health, float speed, std::string name, std::string tag, glm::vec2 scale, glm::vec2 pos, float angle, float bounce = 1.0f) {
-            entityHealth = health;
-            entitySpeed = speed;
-            entityName = name;
-            entityTag = tag;
-            entityScale = scale;
-            entityPos = pos;
-            entityAngle = angle;
-            entityBounce = bounce;
-        }
-    };
-
-    inline bool checkTag(std::string tag, Entity entity) {
-        bool isTag = false;
-        if (entity.entityTag == tag) {
-            isTag = true;
-        }
-        return isTag;
-    }
-
-    inline void initEntity(Entity& entity, const std::string& type) {
-        if (type == staticBox) {
-            entity.entityId = physics::createStaticBox(entity.entityPos, glm::vec2(entity.entityScale.x / 2, entity.entityScale.y / 2), entity.entityAngle);
-        } else if (type == dynamicBox) {
-            entity.entityId = physics::createDynamicBox(entity.entityPos, glm::vec2(entity.entityScale.x / 2, entity.entityScale.y / 2), entity.entityAngle);
-        } else if (type == staticCircle) {
-            entity.entityId = physics::createStaticCircle(entity.entityPos, entity.entityScale.x / 2, entity.entityBounce);
-        } else if (type == dynamicCircle) {
-            entity.entityId = physics::createDynamicCircle(entity.entityPos, entity.entityScale.x / 2, entity.entityBounce);
-        }
-    }
-
-    inline bool checkHealth(Entity entity) {
-        bool isZero = false;
-        if (entity.entityHealth <= 0.0f) {
-            isZero = true;
-        }
-        return isZero;
-    }
-}
