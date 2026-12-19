@@ -145,7 +145,7 @@ struct Window {
     glm::mat4 model, projection;
     GLuint modelLoc, projectionLoc;
 
-    void getInput(b2BodyId bodyId, float speed, glm::bvec4 allowedMovements) {
+    void getInputStyle_Instant(b2BodyId bodyId, float speed, glm::bvec4 allowedMovements) {
         b2Vec2 velocity = b2Body_GetLinearVelocity(bodyId);
         if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS && allowedMovements.x) {
             velocity.y = speed;
@@ -161,6 +161,46 @@ struct Window {
         
         if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS && allowedMovements.w) {
             velocity.x = speed;
+        }
+
+        if (glfwGetKey(window, GLFW_KEY_W) != GLFW_PRESS && glfwGetKey(window, GLFW_KEY_S) != GLFW_PRESS && (allowedMovements.x || allowedMovements.z)) {
+            velocity.y = 0.0f;
+        }
+
+        if (glfwGetKey(window, GLFW_KEY_A) != GLFW_PRESS && glfwGetKey(window, GLFW_KEY_D) != GLFW_PRESS && (allowedMovements.y || allowedMovements.w)) {
+            velocity.x = 0.0f;
+        }
+        b2Body_SetLinearVelocity(bodyId, velocity);
+    }
+
+        void getInputStyle_Brake(b2BodyId bodyId, float increment, glm::bvec4 allowedMovements) {
+        b2Vec2 velocity = b2Body_GetLinearVelocity(bodyId);
+        if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS && allowedMovements.x) {
+            velocity.y += increment;
+        }
+        
+        if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS && allowedMovements.y) {
+            velocity.x -= increment;
+        }
+        
+        if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS && allowedMovements.z) {
+            velocity.y -= increment;
+        }
+        
+        if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS && allowedMovements.w) {
+            velocity.x += increment;
+        }
+
+        if (glfwGetKey(window, GLFW_KEY_W) != GLFW_PRESS && glfwGetKey(window, GLFW_KEY_S) != GLFW_PRESS && velocity.y < 0) {
+            velocity.y += increment;
+        } else if (glfwGetKey(window, GLFW_KEY_W) != GLFW_PRESS && glfwGetKey(window, GLFW_KEY_S) != GLFW_PRESS && velocity.y > 0) {
+            velocity.y -= increment;
+        }
+
+        if (glfwGetKey(window, GLFW_KEY_A) != GLFW_PRESS && glfwGetKey(window, GLFW_KEY_D) != GLFW_PRESS && velocity.x < 0) {
+            velocity.x += increment;
+        } else if (glfwGetKey(window, GLFW_KEY_A) != GLFW_PRESS && glfwGetKey(window, GLFW_KEY_D) != GLFW_PRESS && velocity.x > 0) {
+            velocity.x -= increment;
         }
         b2Body_SetLinearVelocity(bodyId, velocity);
     }
