@@ -149,11 +149,17 @@ struct Window {
         b2Vec2 velocity = b2Body_GetLinearVelocity(bodyId);
         if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS && allowedMovements.x) {
             velocity.y = speed;
-        } else if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS && allowedMovements.y) {
+        }
+        
+        if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS && allowedMovements.y) {
             velocity.x = -speed;
-        } else if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS && allowedMovements.z) {
+        }
+        
+        if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS && allowedMovements.z) {
             velocity.y = -speed;
-        } else if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS && allowedMovements.w) {
+        }
+        
+        if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS && allowedMovements.w) {
             velocity.x = speed;
         }
         b2Body_SetLinearVelocity(bodyId, velocity);
@@ -164,11 +170,17 @@ struct Window {
         glm::vec2 pos = glm::vec2(staticPA.x, staticPA.y);
         if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS && allowedMovements.x) {
             pos.y += speed;
-        } else if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS && allowedMovements.y) {
+        }
+        
+        if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS && allowedMovements.y) {
             pos.x -= speed;
-        } else if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS && allowedMovements.z) {
+        }
+        
+        if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS && allowedMovements.z) {
             pos.y -= speed;
-        } else if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS && allowedMovements.w) {
+        }
+        
+        if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS && allowedMovements.w) {
             pos.x += speed;
         }
 
