@@ -119,16 +119,21 @@ namespace physics {
         return bodyId;
     }
 
-    inline bool detectCollision(b2BodyId collided, b2BodyId collider, glm::vec2 fullColliderSize) {
+    inline bool detectCollision(b2BodyId collider, b2BodyId collided, glm::vec2 fullColliderSize, glm::vec2 fullCollidedSize) {
         bool hasCollided = false;
 
-        glm::vec2 collidedPos = glm::vec2(physics::getPosAndAngle(collided).x, physics::getPosAndAngle(collided).y);
-        glm::vec2 colliderPos = glm::vec2(physics::getPosAndAngle(collider).x, physics::getPosAndAngle(collider).y);
+        if (B2_ID_EQUALS(collider, collided)) return false;
 
-        if (collidedPos.x <= colliderPos.x + fullColliderSize.x && 
-            collidedPos.x >= colliderPos.x - fullColliderSize.x &&
-            collidedPos.y <= colliderPos.y + fullColliderSize.y &&
-            collidedPos.y >= colliderPos.y - fullColliderSize.y) {
+        glm::vec2 colliderPos = glm::vec2(physics::getPosAndAngle(collider).x, physics::getPosAndAngle(collider).y);
+        glm::vec2 collidedPos = glm::vec2(physics::getPosAndAngle(collided).x, physics::getPosAndAngle(collided).y);
+
+        float halfWidth  = (fullColliderSize.x / 2.0f) + (fullCollidedSize.x / 2.0f);
+        float halfHeight = (fullColliderSize.y / 2.0f) + (fullCollidedSize.y / 2.0f);
+
+        if (colliderPos.x <= collidedPos.x + halfWidth && 
+            colliderPos.x >= collidedPos.x - halfWidth &&
+            colliderPos.y <= collidedPos.y + halfHeight &&
+            colliderPos.y >= collidedPos.y - halfHeight) {
             hasCollided = true;
         } else {
             hasCollided = false;
@@ -152,6 +157,7 @@ namespace entities {
         glm::vec2 entityPos;
         float entityAngle;
         float entityBounce;
+        bool hasCollided = false;
         b2BodyId entityId = b2_nullBodyId;
 
         Entity(float health, float speed, std::string name, std::string tag, glm::vec2 scale, glm::vec2 pos, float angle, float bounce = 1.0f) {
@@ -186,6 +192,27 @@ namespace entities {
         }
     }
 
+    inline void detectCollision(Entity& collider, Entity& collided) {
+        if (B2_ID_EQUALS(collider.entityId, collided.entityId)) return;
+
+        glm::vec2 colliderPos = glm::vec2(physics::getPosAndAngle(collider.entityId).x, physics::getPosAndAngle(collider.entityId).y);
+        glm::vec2 collidedPos = glm::vec2(physics::getPosAndAngle(collided.entityId).x, physics::getPosAndAngle(collided.entityId).y);
+
+        float halfWidth  = (collider.entityScale.x / 2.0f) + (collided.entityScale.x / 2.0f);
+        float halfHeight = (collider.entityScale.y / 2.0f) + (collided.entityScale.y / 2.0f);
+
+        if (colliderPos.x <= collidedPos.x + halfWidth && 
+            colliderPos.x >= collidedPos.x - halfWidth &&
+            colliderPos.y <= collidedPos.y + halfHeight &&
+            colliderPos.y >= collidedPos.y - halfHeight) {
+            collider.hasCollided = true;
+            collided.hasCollided = true;
+        } else {
+            collider.hasCollided = false;
+            collided.hasCollided = false;
+        }
+    }
+
     inline bool checkHealth(Entity entity) {
         bool isZero = false;
         if (entity.entityHealth <= 0.0f) {
@@ -193,12 +220,20 @@ namespace entities {
         }
         return isZero;
     }
+
+    inline void destroyEntity(Entity& entity) {
+        if (B2_IS_NON_NULL(entity.entityId)) {
+            b2DestroyBody(entity.entityId);
+            entity.entityId = b2_nullBodyId;
+        }
+    }
 }
 
 struct Window {
     GLFWwindow* window = nullptr;
     GLuint VAO, VBO, EBO, shaderProgram;
     int bufferWidth, bufferHeight;
+    glm::vec3 color = glm::vec3(0.0f, 0.0f, 0.0f);
 
     glm::mat4 model, projection;
     GLuint modelLoc, projectionLoc;
@@ -365,6 +400,15 @@ struct Window {
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
     }
 
+    void callPreliminaries(float timeStep, int subStepCount) {
+        glfwGetFramebufferSize(window, &bufferWidth, &bufferHeight);
+        glViewport(0, 0, bufferWidth, bufferHeight);
+        glfwPollEvents();
+        glClearColor(color.x, color.y, color.z, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        b2World_Step(physics::worldId, timeStep, subStepCount);
+    }
+
     void setupMatrices(glm::vec2 pos, glm::vec2 scale, float angle) {
         float aspectRatio = (float)bufferWidth / (float)bufferHeight;
         float viewHeight = 50.0f;
@@ -488,4 +532,104 @@ struct Window {
         glfwDestroyWindow(window);
         glfwTerminate(); 
     }
+};
+
+namespace presets {
+    inline constexpr const char* vSource = R"(
+        #version 330
+        layout (location = 0) in vec3 pos;
+        out vec2 localPos;
+
+        uniform mat4 model;
+        uniform mat4 projection;
+
+        void main() {
+            localPos = pos.xy;
+            gl_Position = projection * model * vec4(pos, 1.0);
+        }
+    )";
+
+    inline constexpr const char* fSource = R"(
+        #version 330
+        out vec4 fragColor;
+        in vec2 localPos;
+
+        uniform vec3 color;
+        uniform int isCircle;
+
+        void main() {
+            float dist = length(localPos);
+            if (dist > 0.5 && isCircle == 1) {
+                discard;
+            }
+            fragColor = vec4(color, 1.0);
+        }
+    )";
+
+    inline GLuint colorLoc;
+    inline GLuint isCircleLoc;
+
+    inline const std::vector<GLfloat> vertices = {
+        -0.5f, -0.5f, 0.0f,
+        0.5f, -0.5f, 0.0f,
+        -0.5f, 0.5f, 0.0f,
+        0.5f, 0.5f, 0.0f,
+    };
+
+    inline const std::vector<GLuint> indices = {
+        0, 1, 2,
+        1, 3, 2,
+    };
+
+    const float timeStep = 1.0f / 60.0f;
+    const int subStepCount = 4;
+
+}
+
+struct Timer {
+    double waitTime;
+    bool isOneShot;
+    bool isRunning = false;
+
+    Timer(double wTime, bool oneShot = false) {
+        waitTime = wTime;
+        isOneShot = oneShot;
+    }
+
+    void start() {
+        isRunning = true;
+        lastTime = glfwGetTime();
+    }
+
+    void stop() {
+        isRunning = false;
+    }
+
+    bool update() {
+        currentTime = glfwGetTime();
+        if (isRunning) {
+            if (isOneShot) {
+                if (currentTime - lastTime >= waitTime) {
+                    stop();
+                    lastTime = currentTime;
+                    return true;
+                } else {
+                    return false;
+                }
+            } else {
+                if (currentTime - lastTime >= waitTime) {
+                    lastTime = currentTime;
+                    return true;
+                } else {
+                    return false;
+                }
+            }
+        } else {
+            return false;
+        }
+    }
+
+    private:
+        double lastTime;
+        double currentTime;
 };
