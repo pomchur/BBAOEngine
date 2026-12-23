@@ -26,6 +26,16 @@ namespace console {
             std::cout << output;
         }
     }
+
+    inline std::uniform_int_distribution<> randomInt(int min, int max) {
+        std::uniform_int_distribution<> random(min, max);
+        return random;
+    }
+
+    inline std::uniform_real_distribution<float> randomFloat(float min, float max) {
+        std::uniform_real_distribution<float> random(min, max);
+        return random;
+    }
 }
 
 namespace physics {
@@ -41,7 +51,7 @@ namespace physics {
 
     inline b2WorldId worldId = createWorldId(gravity);
 
-    inline b2BodyId createStaticBox(glm::vec2 pos, glm::vec2 halfScale, float angle) {
+    inline b2BodyId createStaticBox(glm::vec2 pos, glm::vec2 halfScale, float angle, float bounce = 0.0f, float friction = 0.3f) {
         b2BodyDef body = b2DefaultBodyDef();
         body.position = {pos.x, pos.y};
         body.rotation = b2MakeRot(glm::radians(angle));
@@ -49,12 +59,14 @@ namespace physics {
 
         b2Polygon bodyBox = b2MakeBox(halfScale.x, halfScale.y);
         b2ShapeDef bodyShape = b2DefaultShapeDef();
+        bodyShape.material.friction = friction;
+        bodyShape.material.restitution = bounce;
         b2CreatePolygonShape(bodyId, &bodyShape, &bodyBox);
 
         return bodyId;
     }
 
-    inline b2BodyId createStaticCircle(glm::vec2 pos, float radius, float bounce = 1.0f) {
+    inline b2BodyId createStaticCircle(glm::vec2 pos, float radius, float bounce = 0.0f, float friction = 0.3f) {
         b2BodyDef body = b2DefaultBodyDef();
         body.position = {pos.x, pos.y};
         b2BodyId bodyId = b2CreateBody(worldId, &body);
@@ -64,8 +76,7 @@ namespace physics {
         bodyCircle.radius = radius;
 
         b2ShapeDef bodyShape = b2DefaultShapeDef();
-        bodyShape.density = 1.0f;
-        bodyShape.material.friction = 0.3f;
+        bodyShape.material.friction = friction;
         bodyShape.material.restitution = bounce;
         b2CreateCircleShape(bodyId, &bodyShape, &bodyCircle);
 
@@ -84,7 +95,7 @@ namespace physics {
         return velocity;
     }
 
-    inline b2BodyId createDynamicBox(glm::vec2 pos, glm::vec2 halfScale, float angle) {
+    inline b2BodyId createDynamicBox(glm::vec2 pos, glm::vec2 halfScale, float angle, float bounce = 0.0f, float density = 1.0f, float friction = 0.3f) {
         b2BodyDef body = b2DefaultBodyDef();
         body.position = {pos.x, pos.y};
         body.rotation = b2MakeRot(glm::radians(angle));
@@ -93,14 +104,15 @@ namespace physics {
 
         b2Polygon bodyBox = b2MakeBox(halfScale.x, halfScale.y);
         b2ShapeDef bodyShape = b2DefaultShapeDef();
-        bodyShape.density = 1.0f;
-        bodyShape.material.friction = 0.1f;
+        bodyShape.density = density;
+        bodyShape.material.friction = friction;
+        bodyShape.material.restitution = bounce;
         b2CreatePolygonShape(bodyId, &bodyShape, &bodyBox);
 
         return bodyId;
     }
 
-    inline b2BodyId createDynamicCircle(glm::vec2 pos, float radius, float bounce = 1.0f) {
+    inline b2BodyId createDynamicCircle(glm::vec2 pos, float radius, float bounce = 0.0f, float density = 1.0f, float friction = 0.3f) {
         b2BodyDef body = b2DefaultBodyDef();
         body.position = {pos.x, pos.y};
         body.type = b2_dynamicBody;
@@ -112,7 +124,8 @@ namespace physics {
 
         b2ShapeDef bodyShape = b2DefaultShapeDef();
         bodyShape.density = 1.0f;
-        bodyShape.material.friction = 0.3f;
+        bodyShape.density = density;
+        bodyShape.material.friction = friction;
         bodyShape.material.restitution = bounce;
         b2CreateCircleShape(bodyId, &bodyShape, &bodyCircle);
 
@@ -157,10 +170,12 @@ namespace entities {
         glm::vec2 entityPos;
         float entityAngle;
         float entityBounce;
+        float entityDensity;
+        float entityFriction;
         bool hasCollided = false;
         b2BodyId entityId = b2_nullBodyId;
 
-        Entity(float health, float speed, std::string name, std::string tag, glm::vec2 scale, glm::vec2 pos, float angle, float bounce = 1.0f) {
+        Entity(float health, float speed, std::string name, std::string tag, glm::vec2 scale, glm::vec2 pos, float angle, float bounce = 0.0f, float density = 1.0f, float friction = 0.3f) {
             entityHealth = health;
             entitySpeed = speed;
             entityName = name;
@@ -169,6 +184,8 @@ namespace entities {
             entityPos = pos;
             entityAngle = angle;
             entityBounce = bounce;
+            entityDensity = density;
+            entityFriction = friction;
         }
     };
 
@@ -182,13 +199,13 @@ namespace entities {
 
     inline void initEntity(Entity& entity, const std::string& type) {
         if (type == staticBox) {
-            entity.entityId = physics::createStaticBox(entity.entityPos, glm::vec2(entity.entityScale.x / 2, entity.entityScale.y / 2), entity.entityAngle);
+            entity.entityId = physics::createStaticBox(entity.entityPos, glm::vec2(entity.entityScale.x / 2, entity.entityScale.y / 2), entity.entityAngle, entity.entityBounce, entity.entityFriction);
         } else if (type == dynamicBox) {
-            entity.entityId = physics::createDynamicBox(entity.entityPos, glm::vec2(entity.entityScale.x / 2, entity.entityScale.y / 2), entity.entityAngle);
+            entity.entityId = physics::createDynamicBox(entity.entityPos, glm::vec2(entity.entityScale.x / 2, entity.entityScale.y / 2), entity.entityAngle, entity.entityBounce, entity.entityDensity, entity.entityFriction);
         } else if (type == staticCircle) {
-            entity.entityId = physics::createStaticCircle(entity.entityPos, entity.entityScale.x / 2, entity.entityBounce);
+            entity.entityId = physics::createStaticCircle(entity.entityPos, entity.entityScale.x / 2, entity.entityBounce, entity.entityFriction);
         } else if (type == dynamicCircle) {
-            entity.entityId = physics::createDynamicCircle(entity.entityPos, entity.entityScale.x / 2, entity.entityBounce);
+            entity.entityId = physics::createDynamicCircle(entity.entityPos, entity.entityScale.x / 2, entity.entityBounce, entity.entityDensity, entity.entityFriction);
         }
     }
 
@@ -233,7 +250,7 @@ struct Window {
     GLFWwindow* window = nullptr;
     GLuint VAO, VBO, EBO, shaderProgram;
     int bufferWidth, bufferHeight;
-    glm::vec3 color = glm::vec3(0.0f, 0.0f, 0.0f);
+    glm::vec3 bgColor = glm::vec3(0.0f, 0.0f, 0.0f);
 
     glm::mat4 model, projection;
     GLuint modelLoc, projectionLoc;
@@ -404,7 +421,7 @@ struct Window {
         glfwGetFramebufferSize(window, &bufferWidth, &bufferHeight);
         glViewport(0, 0, bufferWidth, bufferHeight);
         glfwPollEvents();
-        glClearColor(color.x, color.y, color.z, 1.0f);
+        glClearColor(bgColor.x, bgColor.y, bgColor.z, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
         b2World_Step(physics::worldId, timeStep, subStepCount);
     }
