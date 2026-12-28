@@ -17,6 +17,8 @@
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
 #include <box2d/box2d.h>
+#define STB_IMAGE_IMPLEMENTATION
+#include "stb_image.h"
 
 namespace console {
     inline void print(auto output, bool endline = true) {
@@ -35,6 +37,10 @@ namespace console {
     inline std::uniform_real_distribution<float> randomFloat(float min, float max) {
         std::uniform_real_distribution<float> random(min, max);
         return random;
+    }
+
+    inline float lerp(float a, float b, float t) {
+        return a + t * (b - a);
     }
 }
 
@@ -155,95 +161,56 @@ namespace physics {
     }
 }
 
-namespace entities {
-    inline const std::string staticBox = "staticBox";
-    inline const std::string dynamicBox = "dynamicBox";
-    inline const std::string staticCircle = "staticCircle";
-    inline const std::string dynamicCircle = "dynamicCircle";
+namespace presets {
+    inline constexpr const char* vSource = R"(
+        #version 330
+        layout (location = 0) in vec3 pos;
+        out vec2 localPos;
 
-    struct Entity {
-        float entityHealth;
-        float entitySpeed;
-        std::string entityName;
-        std::string entityTag;
-        glm::vec2 entityScale;
-        glm::vec2 entityPos;
-        float entityAngle;
-        float entityBounce;
-        float entityDensity;
-        float entityFriction;
-        bool hasCollided = false;
-        b2BodyId entityId = b2_nullBodyId;
+        uniform mat4 model;
+        uniform mat4 projection;
 
-        Entity(float health, float speed, std::string name, std::string tag, glm::vec2 scale, glm::vec2 pos, float angle, float bounce = 0.0f, float density = 1.0f, float friction = 0.3f) {
-            entityHealth = health;
-            entitySpeed = speed;
-            entityName = name;
-            entityTag = tag;
-            entityScale = scale;
-            entityPos = pos;
-            entityAngle = angle;
-            entityBounce = bounce;
-            entityDensity = density;
-            entityFriction = friction;
+        void main() {
+            localPos = pos.xy;
+            gl_Position = projection * model * vec4(pos, 1.0);
         }
+    )";
+
+    inline constexpr const char* fSource = R"(
+        #version 330
+        out vec4 fragColor;
+        in vec2 localPos;
+
+        uniform vec3 color;
+        uniform int isCircle;
+
+        void main() {
+            float dist = length(localPos);
+            if (dist > 0.5 && isCircle == 1) {
+                discard;
+            }
+            fragColor = vec4(color, 1.0);
+        }
+    )";
+
+    inline GLuint colorLoc;
+    inline GLuint isCircleLoc;
+
+    inline const std::vector<GLfloat> vertices = {
+        -0.5f, -0.5f, 0.0f,
+        0.5f, -0.5f, 0.0f,
+        -0.5f, 0.5f, 0.0f,
+        0.5f, 0.5f, 0.0f,
     };
 
-    inline bool checkTag(std::string tag, Entity entity) {
-        bool isTag = false;
-        if (entity.entityTag == tag) {
-            isTag = true;
-        }
-        return isTag;
-    }
+    inline const std::vector<GLuint> indices = {
+        0, 1, 2,
+        1, 3, 2,
+    };
 
-    inline void initEntity(Entity& entity, const std::string& type) {
-        if (type == staticBox) {
-            entity.entityId = physics::createStaticBox(entity.entityPos, glm::vec2(entity.entityScale.x / 2, entity.entityScale.y / 2), entity.entityAngle, entity.entityBounce, entity.entityFriction);
-        } else if (type == dynamicBox) {
-            entity.entityId = physics::createDynamicBox(entity.entityPos, glm::vec2(entity.entityScale.x / 2, entity.entityScale.y / 2), entity.entityAngle, entity.entityBounce, entity.entityDensity, entity.entityFriction);
-        } else if (type == staticCircle) {
-            entity.entityId = physics::createStaticCircle(entity.entityPos, entity.entityScale.x / 2, entity.entityBounce, entity.entityFriction);
-        } else if (type == dynamicCircle) {
-            entity.entityId = physics::createDynamicCircle(entity.entityPos, entity.entityScale.x / 2, entity.entityBounce, entity.entityDensity, entity.entityFriction);
-        }
-    }
+    const float timeStep = 1.0f / 60.0f;
+    const int subStepCount = 4;
 
-    inline void detectCollision(Entity& collider, Entity& collided) {
-        if (B2_ID_EQUALS(collider.entityId, collided.entityId)) return;
-
-        glm::vec2 colliderPos = glm::vec2(physics::getPosAndAngle(collider.entityId).x, physics::getPosAndAngle(collider.entityId).y);
-        glm::vec2 collidedPos = glm::vec2(physics::getPosAndAngle(collided.entityId).x, physics::getPosAndAngle(collided.entityId).y);
-
-        float halfWidth  = (collider.entityScale.x / 2.0f) + (collided.entityScale.x / 2.0f);
-        float halfHeight = (collider.entityScale.y / 2.0f) + (collided.entityScale.y / 2.0f);
-
-        if (colliderPos.x <= collidedPos.x + halfWidth && 
-            colliderPos.x >= collidedPos.x - halfWidth &&
-            colliderPos.y <= collidedPos.y + halfHeight &&
-            colliderPos.y >= collidedPos.y - halfHeight) {
-            collider.hasCollided = true;
-            collided.hasCollided = true;
-        } else {
-            collider.hasCollided = false;
-            collided.hasCollided = false;
-        }
-    }
-
-    inline bool checkHealth(Entity entity) {
-        bool isZero = false;
-        if (entity.entityHealth <= 0.0f) {
-            isZero = true;
-        }
-        return isZero;
-    }
-
-    inline void destroyEntity(Entity& entity) {
-        if (B2_IS_NON_NULL(entity.entityId)) {
-            b2DestroyBody(entity.entityId);
-            entity.entityId = b2_nullBodyId;
-        }
-    }
 }
 
 struct Window {
@@ -255,20 +222,20 @@ struct Window {
     glm::mat4 model, projection;
     GLuint modelLoc, projectionLoc;
 
-    void getInputStyle_Instant(b2BodyId bodyId, float speed, glm::bvec4 allowedMovements) {
+    void getInputStyle_Instant(b2BodyId bodyId, float speed, glm::bvec4 allowedMovements = glm::bvec4(true, true, true, true)) {
         b2Vec2 velocity = b2Body_GetLinearVelocity(bodyId);
         if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS && allowedMovements.x) {
             velocity.y = speed;
         }
-        
+
         if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS && allowedMovements.y) {
             velocity.x = -speed;
         }
-        
+
         if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS && allowedMovements.z) {
             velocity.y = -speed;
         }
-        
+
         if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS && allowedMovements.w) {
             velocity.x = speed;
         }
@@ -283,45 +250,45 @@ struct Window {
         b2Body_SetLinearVelocity(bodyId, velocity);
     }
 
-    void getInputStyle_Brake(b2BodyId bodyId, float increment, glm::bvec4 allowedMovements) {
+    void getInputStyle_Brake(b2BodyId bodyId, float acceleration, glm::bvec4 allowedMovements = glm::bvec4(true, true, true, true)) {
         b2Vec2 velocity = b2Body_GetLinearVelocity(bodyId);
         if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS && allowedMovements.x) {
-            velocity.y += increment;
+            velocity.y += acceleration;
         }
-        
+
         if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS && allowedMovements.y) {
-            velocity.x -= increment;
+            velocity.x -= acceleration;
         }
-        
+
         if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS && allowedMovements.z) {
-            velocity.y -= increment;
+            velocity.y -= acceleration;
         }
-        
+
         if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS && allowedMovements.w) {
-            velocity.x += increment;
+            velocity.x += acceleration;
         }
 
         if (glfwGetKey(window, GLFW_KEY_W) != GLFW_PRESS &&
             glfwGetKey(window, GLFW_KEY_S) != GLFW_PRESS &&
             (allowedMovements.x || allowedMovements.z)) {
-                if (std::abs(velocity.y) <= increment) {
+                if (std::abs(velocity.y) <= acceleration) {
                     velocity.y = 0.0f;
                 } else if (velocity.y < 0) {
-                    velocity.y += increment;
+                    velocity.y += acceleration;
                 } else {
-                    velocity.y -= increment;
+                    velocity.y -= acceleration;
                 }
         }
 
         if (glfwGetKey(window, GLFW_KEY_A) != GLFW_PRESS &&
             glfwGetKey(window, GLFW_KEY_D) != GLFW_PRESS &&
             (allowedMovements.y || allowedMovements.w)) {
-                if (std::abs(velocity.x) <= increment) {
+                if (std::abs(velocity.x) <= acceleration) {
                     velocity.x = 0.0f;
                 } else if (velocity.x < 0) {
-                    velocity.x += increment;
+                    velocity.x += acceleration;
                 } else {
-                    velocity.x -= increment;
+                    velocity.x -= acceleration;
                 }
         }
         b2Body_SetLinearVelocity(bodyId, velocity);
@@ -333,15 +300,15 @@ struct Window {
         if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS && allowedMovements.x) {
             pos.y += speed;
         }
-        
+
         if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS && allowedMovements.y) {
             pos.x -= speed;
         }
-        
+
         if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS && allowedMovements.z) {
             pos.y -= speed;
         }
-        
+
         if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS && allowedMovements.w) {
             pos.x += speed;
         }
@@ -350,8 +317,8 @@ struct Window {
             pos.y = 50.0f - halfSize.y;
         } else if (pos.y <= -50.0f + halfSize.y) {
             pos.y = -50.0f + halfSize.y;
-        } 
-        
+        }
+
         if (pos.x <= -50.0f + halfSize.x) {
             pos.x = -50.0f + halfSize.x;
         } else if (pos.x >= 50.0f - halfSize.x) {
@@ -369,7 +336,7 @@ struct Window {
         } else if (pos.y <= -threshold.y + halfSize.y) {
         pos.y = -threshold.y + halfSize.y;
         }
-        
+
         if (pos.x <= -threshold.x + halfSize.x) {
         pos.x = -threshold.x + halfSize.x;
         } else if (pos.x >= threshold.x - halfSize.x) {
@@ -452,35 +419,6 @@ struct Window {
         Draw(indices);
     }
 
-    void Debugger(const entities::Entity& entity) {
-        ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
-
-        ImGui::Begin("Entity Stats", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize);
-        ImGui::Separator();
-        ImGui::Text("Entity Properties");
-        ImGui::Separator();
-        ImGui::Text("Health : %.1f", entity.entityHealth);
-        ImGui::Text("X Velocity : %.1f", b2Body_GetLinearVelocity(entity.entityId).x);
-        ImGui::SameLine();
-        ImGui::Text("Y Velocity : %.1f", b2Body_GetLinearVelocity(entity.entityId).y);
-        ImGui::Text("Angle : %.1f", entity.entityAngle);
-        ImGui::Text("Bounce : %.1f", entity.entityBounce);
-
-        ImGui::Separator();
-        ImGui::Text("Entity Identifiers");
-        ImGui::Separator();
-        ImGui::Text("Entity Name : %s", entity.entityName.c_str());
-        ImGui::Text("Entity Tag : %s", entity.entityTag.c_str());
-        ImGui::Text("X Scale : %.1f", entity.entityScale.x);
-        ImGui::SameLine();
-        ImGui::Text("Y Scale : %.1f", entity.entityScale.y);
-        ImGui::Separator();
-        ImGui::Text("X Position : %.1f", b2Body_GetPosition(entity.entityId).x);
-        ImGui::SameLine();
-        ImGui::Text("Y Position : %.1f", b2Body_GetPosition(entity.entityId).y);
-        ImGui::End();
-    }
-
     Window(int width, int height, const std::string& name) {
         #ifdef _WIN32
             if (!glfwInit()) {
@@ -493,7 +431,7 @@ struct Window {
                 std::cout << "Failed To Start GLFW" << std::endl;
                 return;
             }
-        #elif defined(__APPLE__) 
+        #elif defined(__APPLE__)
             if (!glfwInit()) {
                 std::cout << "Failed To Start GLFW" << std::endl;
                 return;
@@ -547,60 +485,130 @@ struct Window {
         glDeleteBuffers(1, &EBO);
         glDeleteProgram(shaderProgram);
         glfwDestroyWindow(window);
-        glfwTerminate(); 
+        glfwTerminate();
     }
 };
 
-namespace presets {
-    inline constexpr const char* vSource = R"(
-        #version 330
-        layout (location = 0) in vec3 pos;
-        out vec2 localPos;
+namespace entities {
+    inline const std::string staticBox = "staticBox";
+    inline const std::string dynamicBox = "dynamicBox";
+    inline const std::string staticCircle = "staticCircle";
+    inline const std::string dynamicCircle = "dynamicCircle";
 
-        uniform mat4 model;
-        uniform mat4 projection;
+    struct Entity {
+        float entityHealth = 100.0f;
+        float entitySpeed = 25.0f;
+        float entityAcceleration = 1.0f;
+        std::string entityName = "entity";
+        int entityTag = 0;
+        int entitySecondaryTag = 0;
+        glm::vec2 entityScale = {1.0f, 1.0f};
+        glm::vec2 entityPos = {0.0f, 0.0f};
+        glm::vec3 entityColor = {1.0f, 1.0f, 1.0f};
+        float entityAngle = 0.0f;
+        float entityBounce = 0.0f;
+        float entityDensity = 1.0f;
+        float entityFriction = 0.3f;
+        bool hasCollided = false;
+        b2BodyId entityId = b2_nullBodyId;
+        GLuint entityColorLoc = presets::colorLoc;
 
-        void main() {
-            localPos = pos.xy;
-            gl_Position = projection * model * vec4(pos, 1.0);
+        Entity(glm::vec2 pos = {0.0f, 0.0f}, glm::vec2 scale = {1.0f, 1.0f}) {
+            entityPos = pos;
+            entityScale = scale;
         }
-    )";
-
-    inline constexpr const char* fSource = R"(
-        #version 330
-        out vec4 fragColor;
-        in vec2 localPos;
-
-        uniform vec3 color;
-        uniform int isCircle;
-
-        void main() {
-            float dist = length(localPos);
-            if (dist > 0.5 && isCircle == 1) {
-                discard;
-            }
-            fragColor = vec4(color, 1.0);
-        }
-    )";
-
-    inline GLuint colorLoc;
-    inline GLuint isCircleLoc;
-
-    inline const std::vector<GLfloat> vertices = {
-        -0.5f, -0.5f, 0.0f,
-        0.5f, -0.5f, 0.0f,
-        -0.5f, 0.5f, 0.0f,
-        0.5f, 0.5f, 0.0f,
     };
 
-    inline const std::vector<GLuint> indices = {
-        0, 1, 2,
-        1, 3, 2,
-    };
+    inline bool checkTag(int tag, Entity entity) {
+        bool isTag = false;
+        if (entity.entityTag == tag) {
+            isTag = true;
+        }
+        return isTag;
+    }
 
-    const float timeStep = 1.0f / 60.0f;
-    const int subStepCount = 4;
+    inline void initEntity(Entity& entity, const std::string& type) {
+        if (type == staticBox) {
+            entity.entityId = physics::createStaticBox(entity.entityPos, glm::vec2(entity.entityScale.x / 2, entity.entityScale.y / 2), entity.entityAngle, entity.entityBounce, entity.entityFriction);
+        } else if (type == dynamicBox) {
+            entity.entityId = physics::createDynamicBox(entity.entityPos, glm::vec2(entity.entityScale.x / 2, entity.entityScale.y / 2), entity.entityAngle, entity.entityBounce, entity.entityDensity, entity.entityFriction);
+        } else if (type == staticCircle) {
+            entity.entityId = physics::createStaticCircle(entity.entityPos, entity.entityScale.x / 2, entity.entityBounce, entity.entityFriction);
+        } else if (type == dynamicCircle) {
+            entity.entityId = physics::createDynamicCircle(entity.entityPos, entity.entityScale.x / 2, entity.entityBounce, entity.entityDensity, entity.entityFriction);
+        }
+    }
 
+    inline void drawEntity(const Entity& entity, Window window, const std::vector<GLuint>& indices) {
+        glm::vec3 bodyPA = physics::getPosAndAngle(entity.entityId);
+        glUniform3f(entity.entityColorLoc, entity.entityColor.x, entity.entityColor.y, entity.entityColor.z);
+        window.setupMatrices(glm::vec2(bodyPA.x, bodyPA.y), entity.entityScale, bodyPA.z);
+        window.Draw(indices);
+    }
+
+    inline void detectCollision(Entity& collider, Entity& collided) {
+        if (B2_ID_EQUALS(collider.entityId, collided.entityId)) return;
+
+        glm::vec2 colliderPos = glm::vec2(physics::getPosAndAngle(collider.entityId).x, physics::getPosAndAngle(collider.entityId).y);
+        glm::vec2 collidedPos = glm::vec2(physics::getPosAndAngle(collided.entityId).x, physics::getPosAndAngle(collided.entityId).y);
+
+        float halfWidth  = (collider.entityScale.x / 2.0f) + (collided.entityScale.x / 2.0f);
+        float halfHeight = (collider.entityScale.y / 2.0f) + (collided.entityScale.y / 2.0f);
+
+        if (colliderPos.x <= collidedPos.x + halfWidth && 
+            colliderPos.x >= collidedPos.x - halfWidth &&
+            colliderPos.y <= collidedPos.y + halfHeight &&
+            colliderPos.y >= collidedPos.y - halfHeight) {
+            collider.hasCollided = true;
+            collided.hasCollided = true;
+        } else {
+            collider.hasCollided = false;
+            collided.hasCollided = false;
+        }
+    }
+
+    inline bool checkHealth(Entity entity) {
+        bool isZero = false;
+        if (entity.entityHealth <= 0.0f) {
+            isZero = true;
+        }
+        return isZero;
+    }
+
+    inline void destroyEntity(Entity& entity) {
+        if (B2_IS_NON_NULL(entity.entityId)) {
+            b2DestroyBody(entity.entityId);
+            entity.entityId = b2_nullBodyId;
+        }
+    }
+
+    inline void Debugger(const entities::Entity& entity) {
+        ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+
+        ImGui::Begin("Entity Stats", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize);
+        ImGui::Separator();
+        ImGui::Text("Entity Properties");
+        ImGui::Separator();
+        ImGui::Text("Health : %.1f", entity.entityHealth);
+        ImGui::Text("X Velocity : %.1f", b2Body_GetLinearVelocity(entity.entityId).x);
+        ImGui::SameLine();
+        ImGui::Text("Y Velocity : %.1f", b2Body_GetLinearVelocity(entity.entityId).y);
+        ImGui::Text("Angle : %.1f", entity.entityAngle);
+        ImGui::Text("Bounce : %.1f", entity.entityBounce);
+
+        ImGui::Separator();
+        ImGui::Text("Entity Identifiers");
+        ImGui::Separator();
+        ImGui::Text("Entity Name : %s", entity.entityName.c_str());
+        ImGui::Text("X Scale : %.1f", entity.entityScale.x);
+        ImGui::SameLine();
+        ImGui::Text("Y Scale : %.1f", entity.entityScale.y);
+        ImGui::Separator();
+        ImGui::Text("X Position : %.1f", b2Body_GetPosition(entity.entityId).x);
+        ImGui::SameLine();
+        ImGui::Text("Y Position : %.1f", b2Body_GetPosition(entity.entityId).y);
+        ImGui::End();
+    }
 }
 
 struct Timer {
