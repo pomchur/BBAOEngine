@@ -13,50 +13,94 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
-#include "imgui.h"
-#include "imgui_impl_glfw.h"
-#include "imgui_impl_opengl3.h"
 #include <box2d/box2d.h>
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 
+// Console And Math Related Functions
 namespace console {
-    inline void print(auto output, bool endline = true) {
-        if (endline) {
+    // =====PRINT=====
+    // Prints The Output Onto The Terminal
+    inline void print(auto output, bool endLine = true) {
+        if (endLine) {
             std::cout << output << std::endl;
         } else {
             std::cout << output;
         }
     }
+    // EXAMPLE
+    /*
+     * console::print("Hello World");
+     * console::print("Hello World", false);
+     */
+    // EXAMPLE
+    // =====PRINT=====
 
+    // =====RANDOMINT=====
+    // Sets Up A Random Integer Generator Given Minimum And Maximum Value. Gen Must Still Be Used.
     inline std::uniform_int_distribution<> randomInt(int min, int max) {
         std::uniform_int_distribution<> random(min, max);
         return random;
     }
+    // EXAMPLE
+    /*
+     * std::random_device rd;
+     * std::mt19937 gen(rd());
+     * auto randInt = console::randomInt(0, 100);
+     * int number = randInt(gen);
+     */
+    // EXAMPLE
+    // =====RANDOMINT=====
 
+    // =====RANDOMFLOAT=====
+    // Sets Up A Random Float Generator Given Minimum And Maximum Value. Gen Must Still Be Used.
     inline std::uniform_real_distribution<float> randomFloat(float min, float max) {
         std::uniform_real_distribution<float> random(min, max);
         return random;
     }
+    // EXAMPLE
+    /*
+     * std::random_device rd;
+     * std::mt19937 gen(rd());
+     * auto randFloat = console::randomFloat(0.0f, 100.0f);
+     * float floatNumber = randomFloat(gen);
+     */
+    // EXAMPLE
+    // =====RANDOMFLOAT=====
 
+    // =====LERP=====
+    // Takes a To b In Increments Of t.
     inline float lerp(float a, float b, float t) {
         return a + t * (b - a);
     }
+    // EXAMPLE
+    /*
+     * console::lerp(0.0f, 10.0f, 1.0f); // 0.0f Moves To 10.0f In Increments Of 1.0f.
+     */
+    // EXAMPLE
+    // =====LERP=====
 }
 
+// Physics Related Functions ( Uses Box2D And GLM )
 namespace physics {
+    // =====WORLD=====
+    // World Gravity
     inline glm::vec2 gravity = glm::vec2(0.0f, -25.0f);
 
-    inline b2WorldId createWorldId(glm::vec2 gravity) {
+    // World Creation ( Already Used Within The Namespace. Re-usage Isn't Needed )
+    inline b2WorldId createWorldId(glm::vec2 worldGravity) {
         b2WorldDef world = b2DefaultWorldDef();
-        world.gravity = {gravity.x, gravity.y};
+        world.gravity = {worldGravity.x, worldGravity.y};
         b2WorldId worldId = b2CreateWorld(&world);
 
         return worldId;
     }
 
     inline b2WorldId worldId = createWorldId(gravity);
+    // =====WORLD=====
 
+    // =====STATIC SHAPES=====
+    // Creates Static Shapes And Returns BodyIds So They Can Be Used And Edited.
     inline b2BodyId createStaticBox(glm::vec2 pos, glm::vec2 halfScale, float angle, float bounce = 0.0f, float friction = 0.3f) {
         b2BodyDef body = b2DefaultBodyDef();
         body.position = {pos.x, pos.y};
@@ -88,19 +132,10 @@ namespace physics {
 
         return bodyId;
     }
+    // =====STATIC SHAPES=====
 
-    inline glm::vec3 getPosAndAngle(b2BodyId bodyId) {
-        b2Vec2 pos = b2Body_GetPosition(bodyId);
-        float angle = b2Rot_GetAngle(b2Body_GetRotation(bodyId));
-
-        return glm::vec3(pos.x, pos.y, angle);
-    }
-
-    inline b2Vec2 getVelocity(b2BodyId bodyId) {
-        b2Vec2 velocity = b2Body_GetLinearVelocity(bodyId);
-        return velocity;
-    }
-
+    // =====DYNAMIC SHAPES=====
+    // Creates Dynamic Shapes And Returns BodyIds So They Can Be Used And Edited.
     inline b2BodyId createDynamicBox(glm::vec2 pos, glm::vec2 halfScale, float angle, float bounce = 0.0f, float density = 1.0f, float friction = 0.3f) {
         b2BodyDef body = b2DefaultBodyDef();
         body.position = {pos.x, pos.y};
@@ -129,7 +164,6 @@ namespace physics {
         bodyCircle.radius = radius;
 
         b2ShapeDef bodyShape = b2DefaultShapeDef();
-        bodyShape.density = 1.0f;
         bodyShape.density = density;
         bodyShape.material.friction = friction;
         bodyShape.material.restitution = bounce;
@@ -137,14 +171,36 @@ namespace physics {
 
         return bodyId;
     }
+    // =====DYNAMIC SHAPES=====
 
+    // =====GETPOSANDANGLE=====
+    // Returns A Vector 3 Containing The X Position, Y Position And Angle Of A Body.
+    // X = X Position
+    // Y = Y Position
+    // Z = Angle
+    inline glm::vec3 getPosAndAngle(b2BodyId body) {
+        b2Vec2 bodyPos = b2Body_GetPosition(body);
+        float bodyAngle = b2Rot_GetAngle(b2Body_GetRotation(body));
+
+        return {bodyPos.x, bodyPos.y, bodyAngle};
+    }
+    // =====GETPOSANDANGLE====
+
+    // =====GETVELOCITY=====
+    // Returns A Vector 2 Containing The X Velocity And Y Velocity Of A Body.
+    inline glm::vec2 getVelocity(b2BodyId bodyId) {
+        glm::vec2 velocity = glm::vec2(b2Body_GetLinearVelocity(bodyId).x, b2Body_GetLinearVelocity(bodyId).y);
+        return velocity;
+    }
+    // =====GETVELOCITY=====
+
+    // =====DETECTCOLLISION=====
+    // Returns A Bool Determining Whether An Object Has Collided With Another ( If Working With Entities, Detect Collisions Using The Function In The Entities Namespace ).
     inline bool detectCollision(b2BodyId collider, b2BodyId collided, glm::vec2 fullColliderSize, glm::vec2 fullCollidedSize) {
-        bool hasCollided = false;
-
         if (B2_ID_EQUALS(collider, collided)) return false;
 
-        glm::vec2 colliderPos = glm::vec2(physics::getPosAndAngle(collider).x, physics::getPosAndAngle(collider).y);
-        glm::vec2 collidedPos = glm::vec2(physics::getPosAndAngle(collided).x, physics::getPosAndAngle(collided).y);
+        glm::vec2 colliderPos = physics::getPosAndAngle(collider);
+        glm::vec2 collidedPos = physics::getPosAndAngle(collided);
 
         float halfWidth  = (fullColliderSize.x / 2.0f) + (fullCollidedSize.x / 2.0f);
         float halfHeight = (fullColliderSize.y / 2.0f) + (fullCollidedSize.y / 2.0f);
@@ -153,15 +209,17 @@ namespace physics {
             colliderPos.x >= collidedPos.x - halfWidth &&
             colliderPos.y <= collidedPos.y + halfHeight &&
             colliderPos.y >= collidedPos.y - halfHeight) {
-            hasCollided = true;
-        } else {
-            hasCollided = false;
+            return true;
         }
-        return hasCollided;
+        return false;
     }
+    // =====DETECTCOLLISION=====
 }
 
+// Preset Variables And Configurations For Quick Simulations And Or Less Lines Of Code ( These Are Not Necessary To Use In Every Program ).
 namespace presets {
+
+    // The Vertex Shader Source
     inline constexpr const char* vSource = R"(
         #version 330
         layout (location = 0) in vec3 pos;
@@ -176,6 +234,7 @@ namespace presets {
         }
     )";
 
+    // The Fragment Shader Source
     inline constexpr const char* fSource = R"(
         #version 330
         out vec4 fragColor;
@@ -193,9 +252,11 @@ namespace presets {
         }
     )";
 
+    // The Locations Of Uniform Variables Within The Vertex Shader Source ( THESE ARE NOT INITIALIZED, USE uniformVariableLoc = glGetUniformLocation(shaderProgram, "uniformVariable"); )
     inline GLuint colorLoc;
     inline GLuint isCircleLoc;
 
+    // Vertices For Box Shapes, isCircleLoc, If True, Turns The Box Shapes Into Circles.
     inline const std::vector<GLfloat> vertices = {
         -0.5f, -0.5f, 0.0f,
         0.5f, -0.5f, 0.0f,
@@ -203,26 +264,34 @@ namespace presets {
         0.5f, 0.5f, 0.0f,
     };
 
+    // Indices Of The Vertices. Use This Array When Drawing Graphics On The Screen If You Don't Know How Low Level Graphics Work.
     inline const std::vector<GLuint> indices = {
         0, 1, 2,
         1, 3, 2,
     };
 
-    const float timeStep = 1.0f / 60.0f;
-    const int subStepCount = 4;
+    // Time Step Locks The Program's FPS.
+    constexpr float timeStep = 1.0f / 60.0f; // 1.0f / 60.0f = 60 FPS.
+
+    // Sub Step Count Does Something, I Don't Know, It Is Still Needed When Calling b2World_Step or CallPreliminaries.
+    constexpr int subStepCount = 4;
 
 }
 
+// Where All Of The Graphics Are Drawn.
 struct Window {
+
+    // Default Initialized Variables ( These Are Used By The Library, You Don't Need To Use Them ).
     GLFWwindow* window = nullptr;
-    GLuint VAO, VBO, EBO, shaderProgram;
-    int bufferWidth, bufferHeight;
-    glm::vec3 bgColor = glm::vec3(0.0f, 0.0f, 0.0f);
+    GLuint VAO = 0, VBO = 0, EBO = 0, shaderProgram = 0;
+    int bufferWidth = 0, bufferHeight = 0;
+    glm::vec3 bgColor = glm::vec3(0.0f, 0.0f, 0.0f); // Use This To Change The Background Color.
 
     glm::mat4 model, projection;
     GLuint modelLoc, projectionLoc;
 
-    void getInputStyle_Instant(b2BodyId bodyId, float speed, glm::bvec4 allowedMovements = glm::bvec4(true, true, true, true)) {
+    // Used For Instant Like Movement. Instantly Moving From Point A To B.
+    void getInputStyle_Instant(b2BodyId bodyId, float speed, glm::bvec4 allowedMovements = glm::bvec4(true, true, true, true)) const {
         b2Vec2 velocity = b2Body_GetLinearVelocity(bodyId);
         if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS && allowedMovements.x) {
             velocity.y = speed;
@@ -250,7 +319,8 @@ struct Window {
         b2Body_SetLinearVelocity(bodyId, velocity);
     }
 
-    void getInputStyle_Brake(b2BodyId bodyId, float acceleration, glm::bvec4 allowedMovements = glm::bvec4(true, true, true, true)) {
+    // Used For Brake Like Movement. Gradually Moving From Point A To B ( It Also Has Deceleration ).
+    void getInputStyle_Brake(b2BodyId bodyId, float acceleration, glm::bvec4 allowedMovements = glm::bvec4(true, true, true, true)) const {
         b2Vec2 velocity = b2Body_GetLinearVelocity(bodyId);
         if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS && allowedMovements.x) {
             velocity.y += acceleration;
@@ -294,9 +364,10 @@ struct Window {
         b2Body_SetLinearVelocity(bodyId, velocity);
     }
 
-    void getStaticInput(b2BodyId bodyId, glm::vec2 halfSize, float speed, glm::bvec4 allowedMovements) {
-        glm::vec3 staticPA = physics::getPosAndAngle(bodyId);
-        glm::vec2 pos = glm::vec2(staticPA.x, staticPA.y);
+    // Used For Instant Movement For Static Bodies.
+    void getStaticInput(const b2BodyId& bodyId, const glm::vec2 halfSize, const float speed, const glm::bvec4 allowedMovements) const {
+        const glm::vec3 staticPA = physics::getPosAndAngle(bodyId);
+        glm::vec2 pos = {staticPA.x, staticPA.y};
         if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS && allowedMovements.x) {
             pos.y += speed;
         }
@@ -328,8 +399,9 @@ struct Window {
         b2Body_SetTransform(bodyId, {pos.x, pos.y}, b2Body_GetRotation(bodyId));
     }
 
-    void setObjectBorders(b2BodyId bodyId, glm::vec2 halfSize, glm::vec2 threshold) {
-        glm::vec2 pos = glm::vec2(physics::getPosAndAngle(bodyId).x, physics::getPosAndAngle(bodyId).y);
+    // Sets Borders For An Object ( Use This If You Are Not Using Box2D Or Entities ).
+    static void setObjectBorders(const b2BodyId& bodyId, const glm::vec2 halfSize, const glm::vec2 threshold) {
+        glm::vec2 pos = {physics::getPosAndAngle(bodyId).x, physics::getPosAndAngle(bodyId).y};
 
         if (pos.y >= threshold.y - halfSize.y) {
         pos.y = threshold.y - halfSize.y;
@@ -345,26 +417,32 @@ struct Window {
         b2Body_SetTransform(bodyId, {pos.x, pos.y}, b2Body_GetRotation(bodyId));
     }
 
+    // IMPORTANT : Sets Up The Shaders So Graphics Can Be Drawn To The Screen.
     void setupShaders(const char* vSource, const char* fSource, const std::vector<GLfloat>& vertices, const std::vector<GLuint>& indices) {
-        GLuint vShader = glCreateShader(GL_VERTEX_SHADER);
-        glShaderSource(vShader, 1, &vSource, 0);
+        // Creates A Vertex Shader, Takes A Shader Source's Information And Compiles It.
+        const GLuint vShader = glCreateShader(GL_VERTEX_SHADER);
+        glShaderSource(vShader, 1, &vSource, nullptr);
         glCompileShader(vShader);
 
-        GLuint fShader = glCreateShader(GL_FRAGMENT_SHADER);
-        glShaderSource(fShader, 1, &fSource, 0);
+        const GLuint fShader = glCreateShader(GL_FRAGMENT_SHADER);
+        glShaderSource(fShader, 1, &fSource, nullptr);
         glCompileShader(fShader);
 
+        // Creates A Shader Program, Attaches Compiled Shaders And Links Everything Together To Send To The GPU.
         shaderProgram = glCreateProgram();
         glAttachShader(shaderProgram, vShader);
         glAttachShader(shaderProgram, fShader);
         glLinkProgram(shaderProgram);
 
+        // Receives The Uniform Locations For The Model And Projection Locations.
         modelLoc = glGetUniformLocation(shaderProgram, "model");
         projectionLoc = glGetUniformLocation(shaderProgram, "projection");
 
+        // Deletes Shaders Since They Are Already Attached To The Program.
         glDeleteShader(vShader);
         glDeleteShader(fShader);
 
+        // I Do Not Fully Understand The Graphics Pipeline So I Cannot Explain This Portion Or I Cannot Explain It Simply Because I Cannot Put It Into Words. It Will Be Updated When I Fully Understand The Pipeline.
         glGenVertexArrays(1, &VAO);
         glGenBuffers(1, &VBO);
         glGenBuffers(1, &EBO);
@@ -373,10 +451,10 @@ struct Window {
         glBindBuffer(GL_ARRAY_BUFFER, VBO);
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);
 
-        glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(GLuint), indices.data(), GL_STATIC_DRAW);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr>(indices.size() * sizeof(GLuint)), indices.data(), GL_STATIC_DRAW);
 
-        glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(GLfloat), vertices.data(), GL_STATIC_DRAW);
-        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 0, 0);
+        glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size() * sizeof(GLfloat)), vertices.data(), GL_STATIC_DRAW);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 0, nullptr);
         glEnableVertexAttribArray(0);
 
         glBindVertexArray(0);
@@ -384,6 +462,7 @@ struct Window {
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
     }
 
+    // Calls All Important Functions For While The Window Is Up ( Use This At The Start Of Your Main Loop ).
     void callPreliminaries(float timeStep, int subStepCount) {
         glfwGetFramebufferSize(window, &bufferWidth, &bufferHeight);
         glViewport(0, 0, bufferWidth, bufferHeight);
@@ -393,10 +472,11 @@ struct Window {
         b2World_Step(physics::worldId, timeStep, subStepCount);
     }
 
-    void setupMatrices(glm::vec2 pos, glm::vec2 scale, float angle) {
-        float aspectRatio = (float)bufferWidth / (float)bufferHeight;
-        float viewHeight = 50.0f;
-        float viewWidth = viewHeight * aspectRatio;
+    // I Do Not Fully Understand The Graphics Pipeline So I Cannot Explain This Portion Or I Cannot Explain It Simply Because I Cannot Put It Into Words. It Will Be Updated When I Fully Understand The Pipeline.
+    void setupMatrices(const glm::vec2 pos, const glm::vec2 scale, const float angle) {
+        const float aspectRatio = static_cast<float>(bufferWidth) / static_cast<float>(bufferHeight);
+        constexpr float viewHeight = 50.0f;
+        const float viewWidth = viewHeight * aspectRatio;
 
         model = glm::mat4(1.0f);
         projection = glm::ortho(-viewWidth, viewWidth, -viewHeight, viewHeight, -1.0f, 1.0f);
@@ -406,20 +486,24 @@ struct Window {
         model = glm::scale(model, glm::vec3(scale.x, scale.y, 1.0f));
     }
 
+    // I Do Not Fully Understand The Graphics Pipeline So I Cannot Explain This Portion Or I Cannot Explain It Simply Because I Cannot Put It Into Words. It Will Be Updated When I Fully Understand The Pipeline.
     void Draw(const std::vector<GLuint>& indices) {
-        glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
-        glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
+        glUniformMatrix4fv(static_cast<GLint>(modelLoc), 1, GL_FALSE, glm::value_ptr(model));
+        glUniformMatrix4fv(static_cast<GLint>(projectionLoc), 1, GL_FALSE, glm::value_ptr(projection));
         glBindVertexArray(VAO);
-        glDrawElements(GL_TRIANGLES, indices.size(), GL_UNSIGNED_INT, 0);
+        glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(indices.size()), GL_UNSIGNED_INT, nullptr);
     }
 
-    void setupBox2D(b2BodyId bodyId, glm::vec2 fullScale, const std::vector<GLuint>& indices) {
-        glm::vec3 bodyPA = physics::getPosAndAngle(bodyId);
+    // Draws The Box2D Object Onto The Screen.
+    void setupBox2D(const b2BodyId& bodyId, const glm::vec2 fullScale, const std::vector<GLuint>& indices) {
+        const glm::vec3 bodyPA = physics::getPosAndAngle(bodyId);
         setupMatrices(glm::vec2(bodyPA.x, bodyPA.y), fullScale, bodyPA.z);
         Draw(indices);
     }
 
-    Window(int width, int height, const std::string& name) {
+    // Window Initialization
+    Window(const int width, const int height, const std::string& name) {
+        // Checks The Operating System So It Uses The Correct GLFW Initialization.
         #ifdef _WIN32
             if (!glfwInit()) {
                 std::cout << "Failed To Start GLFW" << std::endl;
@@ -438,17 +522,21 @@ struct Window {
             }
         #endif
 
+        // I'm Not Really Sure What These Do. When I Fully Understand The Graphics Pipeline As well As How These Things Work. They Will Be Updated.
         glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
         glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
         glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
         glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
 
-        window = glfwCreateWindow(width, height, name.c_str(), NULL, NULL);
+        // Creates The Actual Window
+        window = glfwCreateWindow(width, height, name.c_str(), nullptr, nullptr);
         if (!window) {
             glfwTerminate();
             std::cout << "Failed To Create Window" << std::endl;
             return;
         }
+
+        // When I Fully Understand The Graphics Pipeline As well As How These Things Work. They Will Be Updated.
         glfwGetFramebufferSize(window, &bufferWidth, &bufferHeight);
         glfwMakeContextCurrent(window);
 
@@ -460,25 +548,10 @@ struct Window {
             return;
         }
         glViewport(0, 0, bufferWidth, bufferHeight);
-
-            IMGUI_CHECKVERSION();
-            ImGui::CreateContext();
-            ImGui_ImplGlfw_InitForOpenGL(window, true);
-            ImGui_ImplOpenGL3_Init("#version 330");
-
-            double uiScale = 2.0;
-            ImGuiStyle& style = ImGui::GetStyle();
-            ImGuiIO& io = ImGui::GetIO();
-            style.ScaleAllSizes(uiScale);
-            style.FontScaleMain = uiScale;
-
-            io.Fonts->AddFontFromFileTTF("../Fonts/Roboto-Medium.ttf", 16.0f);
     }
 
-    void cleanUp() {
-        ImGui_ImplOpenGL3_Shutdown();
-        ImGui_ImplGlfw_Shutdown();
-        ImGui::DestroyContext();
+    // Destroys Items When The Window Shuts Down.
+    void cleanUp() const {
         b2DestroyWorld(physics::worldId);
         glDeleteVertexArrays(1, &VAO);
         glDeleteBuffers(1, &VBO);
@@ -489,45 +562,78 @@ struct Window {
     }
 };
 
+// Entity Creation And Usage
 namespace entities {
-    inline const std::string staticBox = "staticBox";
-    inline const std::string dynamicBox = "dynamicBox";
-    inline const std::string staticCircle = "staticCircle";
-    inline const std::string dynamicCircle = "dynamicCircle";
+
+    // Entity Types And Shapes
+    inline constexpr std::string_view staticBox = "staticBox";
+    inline constexpr std::string_view dynamicBox = "dynamicBox";
+    inline constexpr std::string_view staticCircle = "staticCircle";
+    inline constexpr std::string_view dynamicCircle = "dynamicCircle";
 
     struct Entity {
+        // Basic Entity Properties
+        std::string_view entityName = "entity";
         float entityHealth = 100.0f;
         float entitySpeed = 25.0f;
         float entityAcceleration = 1.0f;
-        std::string entityName = "entity";
-        int entityTag = 0;
-        int entitySecondaryTag = 0;
+        float entityAngle = 0.0f;
         glm::vec2 entityScale = {1.0f, 1.0f};
         glm::vec2 entityPos = {0.0f, 0.0f};
         glm::vec3 entityColor = {1.0f, 1.0f, 1.0f};
-        float entityAngle = 0.0f;
+
+        // Advanced Entity Properties
         float entityBounce = 0.0f;
         float entityDensity = 1.0f;
         float entityFriction = 0.3f;
-        bool hasCollided = false;
         b2BodyId entityId = b2_nullBodyId;
         GLuint entityColorLoc = presets::colorLoc;
 
-        Entity(glm::vec2 pos = {0.0f, 0.0f}, glm::vec2 scale = {1.0f, 1.0f}) {
+        // Entity Tags ( It Is Recommended That Enums Are Used For Entity Tags ).
+        int entityPrimaryTag = 0;
+        int entitySecondaryTag = 0;
+
+        // Entity Check Results
+        bool hasCollided = false;
+        bool isOnGround = false; // Use It If Needed ( Not Necessary ).
+
+        // Entity Initialization
+        explicit Entity(glm::vec2 pos = {0.0f, 0.0f}, glm::vec2 scale = {1.0f, 1.0f}) {
             entityPos = pos;
             entityScale = scale;
         }
     };
 
-    inline bool checkTag(int tag, Entity entity) {
-        bool isTag = false;
-        if (entity.entityTag == tag) {
-            isTag = true;
+    // Checks The Tag Of An Entity ( Not Really Needed But Can Be Helpful ).
+    inline bool checkTag(const int tag, const Entity& entity) {
+        if (entity.entityPrimaryTag == tag) {
+            return true;
         }
-        return isTag;
+        return false;
     }
 
-    inline void initEntity(Entity& entity, const std::string& type) {
+    inline bool checkAllTags(const int primaryTag, const int secondaryTag, const Entity& entity) {
+        if (entity.entityPrimaryTag == primaryTag || entity.entitySecondaryTag == secondaryTag) {
+            return true;
+        }
+        return false;
+    }
+
+    // Checks If An Entity Is On The Ground.
+    inline bool checkIsOnGround(const Entity& object, const Entity& groundObject, const int groundTag) {
+        const glm::vec2 objectPos = physics::getPosAndAngle(object.entityId);
+        glm::vec2 groundObjectPos = physics::getPosAndAngle(groundObject.entityId);
+        if (groundObject.entityPrimaryTag == groundTag &&
+            objectPos.y <= groundObjectPos.y + groundObject.entityScale.y + object.entityScale.y && objectPos.y >= groundObjectPos.y &&
+            objectPos.x <= groundObjectPos.x + groundObject.entityScale.x + object.entityScale.x &&
+            objectPos.x >= groundObjectPos.x - groundObject.entityScale.x - object.entityScale.x) {
+            return true;
+        }
+        return false;
+    }
+
+    // Sets The Entity's Null BodyId To A Non-Null BodyId.
+    inline void initEntity(Entity& entity, const std::string_view type) {
         if (type == staticBox) {
             entity.entityId = physics::createStaticBox(entity.entityPos, glm::vec2(entity.entityScale.x / 2, entity.entityScale.y / 2), entity.entityAngle, entity.entityBounce, entity.entityFriction);
         } else if (type == dynamicBox) {
@@ -539,13 +645,15 @@ namespace entities {
         }
     }
 
-    inline void drawEntity(const Entity& entity, Window window, const std::vector<GLuint>& indices) {
+    // Draws The Entity Onto The Screen ( Use This In The Main Loop ).
+    inline void drawEntity(const Entity& entity, Window& window, const std::vector<GLuint>& indices) {
         glm::vec3 bodyPA = physics::getPosAndAngle(entity.entityId);
-        glUniform3f(entity.entityColorLoc, entity.entityColor.x, entity.entityColor.y, entity.entityColor.z);
+        glUniform3f(static_cast<GLint>(entity.entityColorLoc), entity.entityColor.x, entity.entityColor.y, entity.entityColor.z);
         window.setupMatrices(glm::vec2(bodyPA.x, bodyPA.y), entity.entityScale, bodyPA.z);
         window.Draw(indices);
     }
 
+    // Detects Entity Collision.
     inline void detectCollision(Entity& collider, Entity& collided) {
         if (B2_ID_EQUALS(collider.entityId, collided.entityId)) return;
 
@@ -567,7 +675,8 @@ namespace entities {
         }
     }
 
-    inline bool checkHealth(Entity entity) {
+    // Checks Entity Health.
+    inline bool checkHealth(const Entity& entity) {
         bool isZero = false;
         if (entity.entityHealth <= 0.0f) {
             isZero = true;
@@ -575,6 +684,7 @@ namespace entities {
         return isZero;
     }
 
+    // Destroys An Entity.
     inline void destroyEntity(Entity& entity) {
         if (B2_IS_NON_NULL(entity.entityId)) {
             b2DestroyBody(entity.entityId);
@@ -582,54 +692,34 @@ namespace entities {
         }
     }
 
-    inline void Debugger(const entities::Entity& entity) {
-        ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
-
-        ImGui::Begin("Entity Stats", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize);
-        ImGui::Separator();
-        ImGui::Text("Entity Properties");
-        ImGui::Separator();
-        ImGui::Text("Health : %.1f", entity.entityHealth);
-        ImGui::Text("X Velocity : %.1f", b2Body_GetLinearVelocity(entity.entityId).x);
-        ImGui::SameLine();
-        ImGui::Text("Y Velocity : %.1f", b2Body_GetLinearVelocity(entity.entityId).y);
-        ImGui::Text("Angle : %.1f", entity.entityAngle);
-        ImGui::Text("Bounce : %.1f", entity.entityBounce);
-
-        ImGui::Separator();
-        ImGui::Text("Entity Identifiers");
-        ImGui::Separator();
-        ImGui::Text("Entity Name : %s", entity.entityName.c_str());
-        ImGui::Text("X Scale : %.1f", entity.entityScale.x);
-        ImGui::SameLine();
-        ImGui::Text("Y Scale : %.1f", entity.entityScale.y);
-        ImGui::Separator();
-        ImGui::Text("X Position : %.1f", b2Body_GetPosition(entity.entityId).x);
-        ImGui::SameLine();
-        ImGui::Text("Y Position : %.1f", b2Body_GetPosition(entity.entityId).y);
-        ImGui::End();
-    }
+    // An Interface To Track A Specific Entity.
 }
 
+// Timer Creation
 struct Timer {
+    // Timer Properties
     double waitTime;
     bool isOneShot;
     bool isRunning = false;
 
-    Timer(double wTime, bool oneShot = false) {
+    // Timer Initialization
+    explicit Timer(const double wTime, const bool oneShot = false) {
         waitTime = wTime;
         isOneShot = oneShot;
     }
 
+    // Starts The Timer ( Use This Before The Main Loop ).
     void start() {
         isRunning = true;
         lastTime = glfwGetTime();
     }
 
+    // Stops The Timer.
     void stop() {
         isRunning = false;
     }
 
+    // Updates The Timer And Returns A Bool ( Use This In The Main Loop ).
     bool update() {
         currentTime = glfwGetTime();
         if (isRunning) {
@@ -655,6 +745,7 @@ struct Timer {
     }
 
     private:
-        double lastTime;
-        double currentTime;
+        // These Are Automatically Set Using glfwGetTime().
+        double lastTime = 0.0; // The Time When The Program First Started Or How Long It Took To Start.
+        double currentTime = 0.0; // Updates While The Program Is Running
 };
