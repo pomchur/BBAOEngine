@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 3.20)
 project(AppName)
 
 add_executable(${PROJECT_NAME}
-    src/engine.cpp
+    src/main.cpp
     #imgui/imgui.cpp
     #imgui/imgui_demo.cpp
     #imgui/imgui_draw.cpp
