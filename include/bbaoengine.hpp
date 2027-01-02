@@ -21,7 +21,7 @@
 namespace console {
     // =====PRINT=====
     // Prints The Output Onto The Terminal
-    inline void print(auto output, bool endLine = true) {
+    inline void print(auto output, const bool endLine = true) {
         if (endLine) {
             std::cout << output << std::endl;
         } else {
@@ -101,7 +101,7 @@ namespace physics {
     // =====STATIC SHAPES=====
     // Creates Static Shapes And Returns BodyIds So They Can Be Used And Edited.
     // Call These Before The Main Loop.
-    inline b2BodyId createStaticBox(glm::vec2 pos, glm::vec2 halfScale, float angle, float bounce = 0.0f, float friction = 0.3f) {
+    inline b2BodyId createStaticBox(glm::vec2 pos, glm::vec2 halfScale, bool enableContactEvents = true, float angle = 0.0f, float bounce = 0.0f, float friction = 0.3f) {
         b2BodyDef body = b2DefaultBodyDef();
         body.position = {pos.x, pos.y};
         body.rotation = b2MakeRot(glm::radians(angle));
@@ -111,12 +111,13 @@ namespace physics {
         b2ShapeDef bodyShape = b2DefaultShapeDef();
         bodyShape.material.friction = friction;
         bodyShape.material.restitution = bounce;
+        bodyShape.enableContactEvents = enableContactEvents;
         b2CreatePolygonShape(bodyId, &bodyShape, &bodyBox);
 
         return bodyId;
     }
 
-    inline b2BodyId createStaticCircle(glm::vec2 pos, float radius, float bounce = 0.0f, float friction = 0.3f) {
+    inline b2BodyId createStaticCircle(glm::vec2 pos, float radius, bool enableContactEvents = true, float bounce = 0.0f, float friction = 0.3f) {
         b2BodyDef body = b2DefaultBodyDef();
         body.position = {pos.x, pos.y};
         b2BodyId bodyId = b2CreateBody(worldId, &body);
@@ -128,6 +129,7 @@ namespace physics {
         b2ShapeDef bodyShape = b2DefaultShapeDef();
         bodyShape.material.friction = friction;
         bodyShape.material.restitution = bounce;
+        bodyShape.enableContactEvents = enableContactEvents;
         b2CreateCircleShape(bodyId, &bodyShape, &bodyCircle);
 
         return bodyId;
@@ -137,7 +139,7 @@ namespace physics {
     // =====DYNAMIC SHAPES=====
     // Creates Dynamic Shapes And Returns BodyIds So They Can Be Used And Edited.
     // Call These Before The Main Loop.
-    inline b2BodyId createDynamicBox(glm::vec2 pos, glm::vec2 halfScale, float angle, float bounce = 0.0f, float density = 1.0f, float friction = 0.3f) {
+    inline b2BodyId createDynamicBox(glm::vec2 pos, glm::vec2 halfScale, bool enableContactEvents = true, float angle = 0.0f, float bounce = 0.0f, float density = 1.0f, float friction = 0.3f) {
         b2BodyDef body = b2DefaultBodyDef();
         body.position = {pos.x, pos.y};
         body.rotation = b2MakeRot(glm::radians(angle));
@@ -149,12 +151,13 @@ namespace physics {
         bodyShape.density = density;
         bodyShape.material.friction = friction;
         bodyShape.material.restitution = bounce;
+        bodyShape.enableContactEvents = enableContactEvents;
         b2CreatePolygonShape(bodyId, &bodyShape, &bodyBox);
 
         return bodyId;
     }
 
-    inline b2BodyId createDynamicCircle(glm::vec2 pos, float radius, float bounce = 0.0f, float density = 1.0f, float friction = 0.3f) {
+    inline b2BodyId createDynamicCircle(glm::vec2 pos, float radius, bool enableContactEvents = true, float bounce = 0.0f, float density = 1.0f, float friction = 0.3f) {
         b2BodyDef body = b2DefaultBodyDef();
         body.position = {pos.x, pos.y};
         body.type = b2_dynamicBody;
@@ -168,6 +171,7 @@ namespace physics {
         bodyShape.density = density;
         bodyShape.material.friction = friction;
         bodyShape.material.restitution = bounce;
+        bodyShape.enableContactEvents = enableContactEvents;
         b2CreateCircleShape(bodyId, &bodyShape, &bodyCircle);
 
         return bodyId;
@@ -222,10 +226,10 @@ namespace physics {
     // =====WORLDBOX=====
     // Creates Roof, Left And Right Borders ( Use This For An Enclosed Space ).
     // Call This Before The Main Loop.
-    void worldBox(glm::vec2 halfXScale, glm::vec2 halfYScale) {
-        b2BodyId roof = physics::createStaticBox(glm::vec2(0.0f, 50.0f), halfXScale, 0.0f);
-        b2BodyId left = physics::createStaticBox(glm::vec2(-51.0f, 0.0f), halfYScale, 0.0f);
-        b2BodyId right = physics::createStaticBox(glm::vec2(51.0f, 0.0f), halfYScale, 0.0f);
+    inline void worldBox(glm::vec2 halfXScale, glm::vec2 halfYScale) {
+        b2BodyId roof = physics::createStaticBox(glm::vec2(0.0f, 50.0f), halfXScale);
+        b2BodyId left = physics::createStaticBox(glm::vec2(-50.0f, 0.0f), halfYScale);
+        b2BodyId right = physics::createStaticBox(glm::vec2(50.0f, 0.0f), halfYScale);
     }
     // =====WORLDBOX=====
 }
@@ -484,9 +488,9 @@ struct Window {
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
     }
 
-    // Calls All Important Functions For While The Window Is Up.
+    // Calls All Important Functions For The Main Loop.
     // Use This At The Start Of The Main Loop
-    void callPreliminaries(float timeStep, int subStepCount) {
+    void callPreliminaries(const float timeStep, const int subStepCount) {
         glfwGetFramebufferSize(window, &bufferWidth, &bufferHeight);
         glViewport(0, 0, bufferWidth, bufferHeight);
         glfwPollEvents();
@@ -628,25 +632,36 @@ namespace entities {
         bool isOnGround = false; // Use It If Needed ( Not Necessary ).
 
         // Entity Creation
-        explicit Entity(glm::vec2 pos = {0.0f, 0.0f}, glm::vec2 scale = {1.0f, 1.0f}) {
+        explicit Entity(int primaryTag = 0, const glm::vec2 pos = {0.0f, 0.0f}, const glm::vec2 scale = {1.0f, 1.0f}, int secondaryTag = 0) {
             entityPos = pos;
             entityScale = scale;
+            entityPrimaryTag = primaryTag;
+            entitySecondaryTag = secondaryTag;
         }
     };
 
-    // Checks The Tag Of An Entity ( Not Really Needed But Can Be Helpful ).
+    // Checks The Primary Tag Of An Entity.
     // Call This Anywhere.
-    inline bool checkTag(const int tag, const Entity& entity) {
-        if (entity.entityPrimaryTag == tag) {
+    inline bool checkPrimaryTag(const int primaryTag, const Entity& entity) {
+        if (entity.entityPrimaryTag == primaryTag) {
             return true;
         }
         return false;
     }
 
-    // Use This Instead Of checkTag Unless Certain Conditions Require You To Not Use It.
+    // Checks The Primary Tag Of An Entity.
     // Call This Anywhere.
-    inline bool checkAllTags(const int primaryTag, const int secondaryTag, const Entity& entity) {
-        if (entity.entityPrimaryTag == primaryTag || entity.entitySecondaryTag == secondaryTag) {
+    inline bool checkSecondaryTag(const int secondaryTag, const Entity& entity) {
+        if (entity.entitySecondaryTag == secondaryTag) {
+            return true;
+        }
+        return false;
+    }
+
+    // Checks Both Tags Of An Entity.
+    // Call This Anywhere.
+    inline bool checkAllTags(const int tag, const Entity& entity) {
+        if (entity.entityPrimaryTag == tag || entity.entitySecondaryTag == tag) {
             return true;
         }
         return false;
@@ -656,11 +671,11 @@ namespace entities {
     // Call This Inside The Main Loop For Constant Checks.
     inline bool checkIsOnGround(const Entity& object, const Entity& groundObject, const int groundTag) {
         const glm::vec2 objectPos = physics::getPosAndAngle(object.entityId);
-        glm::vec2 groundObjectPos = physics::getPosAndAngle(groundObject.entityId);
-        if (groundObject.entityPrimaryTag == groundTag &&
-            objectPos.y <= groundObjectPos.y + groundObject.entityScale.y + object.entityScale.y && objectPos.y >= groundObjectPos.y &&
-            objectPos.x <= groundObjectPos.x + groundObject.entityScale.x + object.entityScale.x &&
-            objectPos.x >= groundObjectPos.x - groundObject.entityScale.x - object.entityScale.x) {
+        const glm::vec2 groundObjectPos = physics::getPosAndAngle(groundObject.entityId);
+        if ((groundObject.entityPrimaryTag == groundTag || groundObject.entitySecondaryTag == groundTag) &&
+            objectPos.y <= groundObjectPos.y + (groundObject.entityScale.y / 2) + (object.entityScale.y / 2) && objectPos.y >= groundObjectPos.y &&
+            objectPos.x <= groundObjectPos.x + (groundObject.entityScale.x / 2) + (object.entityScale.x / 2) &&
+            objectPos.x >= groundObjectPos.x - (groundObject.entityScale.x / 2) - (object.entityScale.x / 2)) {
             return true;
         }
         return false;
@@ -683,7 +698,7 @@ namespace entities {
     // Draws The Entity Onto The Screen.
     // Call This Inside The Main Loop.
     inline void drawEntity(const Entity& entity, Window& window, const std::vector<GLuint>& indices) {
-        glm::vec3 bodyPA = physics::getPosAndAngle(entity.entityId);
+        const glm::vec3 bodyPA = physics::getPosAndAngle(entity.entityId);
         glUniform3f(static_cast<GLint>(entity.entityColorLoc), entity.entityColor.x, entity.entityColor.y, entity.entityColor.z);
         window.setupMatrices(glm::vec2(bodyPA.x, bodyPA.y), entity.entityScale, bodyPA.z);
         window.Draw(indices);
